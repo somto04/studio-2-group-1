@@ -109,3 +109,69 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f6fa;
+  color: #1f2937;
+}
+
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 6%;
+  background: #12372a;
+  color: white;
+}
+
+.logo {
+  margin: 0;
+}
+
+.navbar nav {
+  display: flex;
+  gap: 24px;
+}
+
+.navbar a {
+  color: white;
+  text-decoration: none;
+  padding: 8px 0;
+}
+
+.navbar a.active {
+  border-bottom: 2px solid #86efac;
+  color: #86efac;
+}
+
+.page {
+  max-width: 1100px;
+  margin: 36px auto;
+  padding: 0 20px;
+}
+
+.dashboard-card {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+@media (max-width: 500px) {
+  .navbar {
+    align-items: flex-start;
+    gap: 14px;
+    flex-direction: column;
+  }
+
+  .navbar nav {
+    gap: 18px;
+  }
+}
