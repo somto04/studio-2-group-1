@@ -1,122 +1,138 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend,
+} from 'chart.js';
+
+import { Line } from 'react-chartjs-2';
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend
+);
+
+// Temporary sample readings
+const readings = [
+  { time: '09:00', temperature: 21, noise: 38, light: 250 },
+  { time: '10:00', temperature: 22, noise: 42, light: 400 },
+  { time: '11:00', temperature: 23, noise: 55, light: 650 },
+  { time: '12:00', temperature: 24, noise: 61, light: 800 },
+  { time: '13:00', temperature: 23, noise: 48, light: 720 },
+  { time: '14:00', temperature: 22, noise: 45, light: 500 },
+  { time: '15:00', temperature: 22, noise: 39, light: 350 },
+];
 
 function App() {
-  const [count, setCount] = useState(0)
+  const data = {
+    labels: readings.map(r => r.time),
+    datasets: [
+      {
+        label: 'Temperature (°C)',
+        data: readings.map(r => r.temperature),
+        borderColor: '#ef4444',
+        backgroundColor: '#ef4444',
+        yAxisID: 'temperature',
+        tension: 0.3,
+      },
+      {
+        label: 'Noise (dB)',
+        data: readings.map(r => r.noise),
+        borderColor: '#3b82f6',
+        backgroundColor: '#3b82f6',
+        yAxisID: 'noise',
+        tension: 0.3,
+      },
+      {
+        label: 'Light (lux)',
+        data: readings.map(r => r.light),
+        borderColor: '#eab308',
+        backgroundColor: '#eab308',
+        yAxisID: 'light',
+        tension: 0.3,
+      },
+    ],
+  };
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
+    plugins: {
+      title: {
+        display: true,
+        text: 'Environmental History',
+      },
+      legend: {
+        position: 'bottom',
+      },
+    },
+    scales: {
+      x: {
+        title: {
+          display: true,
+          text: 'Time',
+        },
+      },
+      temperature: {
+        type: 'linear',
+        position: 'left',
+        title: {
+          display: true,
+          text: 'Temperature (°C)',
+        },
+      },
+      noise: {
+        type: 'linear',
+        position: 'right',
+        title: {
+          display: true,
+          text: 'Noise (dB)',
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+      light: {
+        type: 'linear',
+        position: 'right',
+        offset: true,
+        title: {
+          display: true,
+          text: 'Light (lux)',
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+    },
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <main className="dashboard">
+      <h1>Environmental Monitoring</h1>
+      <p>Historical temperature, noise and light readings.</p>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
+      <section className="chart-card">
+        <div className="chart-container">
+          <Line data={data} options={options} />
         </div>
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    </main>
+  );
 }
 
-export default App
+export default App;
