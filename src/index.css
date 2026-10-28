@@ -193,6 +193,10 @@ button {
   margin: 10px;
 }
 
+button:active {
+  background: #5faa7a;
+}
+
 button:hover {
   background-color: white;
 }
