@@ -156,7 +156,7 @@ function Sensors() {
       <p>Historical temperature, noise and light readings.</p>
 
       <section id = "past-readings" className="dashboard-card">
-        <div style={{ position: 'relative', height: '420px', width: '100%' }}>
+        <div className="chart-container">
           <Line data={data} options={options} />
         </div>
 
@@ -169,7 +169,7 @@ function Sensors() {
         <div className = "card-container">
           <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
-          <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'}lux </div>
+          <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
         <button onClick={() => setLiveReading(liveReading1)}>Zone 1</button>
         <button onClick={() => setLiveReading(liveReading2)}>Zone 2</button>
