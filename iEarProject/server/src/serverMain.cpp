@@ -14,6 +14,9 @@
 
 const char* ssid_ap = "Team_1";
 const char* password_ap = "123456789";
+int clientCount = 1;
+int zoneCount = 1;
+String configData;
 
 IPAddress local_ip(192,168,4,169); // arbitrary IP address (user-defined IP address). 
                                  // You can change last digit so that it's not the same 
@@ -72,7 +75,11 @@ void loop(){
 
 // Functions from here...
 void handleRoot() {
-  server.send(200, "text/plain", "hello from the ESP8266 Sensor Server");
+  configData = "Sensor=" + String(clientCount);
+  configData += "&Zone=" + String(zoneCount);
+  server.send(200, "text/plain", configData);
+  clientCount ++;
+  zoneCount ++;
 }
 
 void handleNotFound(){

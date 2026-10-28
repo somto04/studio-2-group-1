@@ -64,8 +64,8 @@ float  temp, sound;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-#define SensorNumber 1                 //enables you to identify devices uniquely
-#define ZoneNumber 1
+int SensorNumber;                //enables you to identify devices uniquely
+int ZoneNumber;
 
 //initialize gyroscope values
 float gyroX = 0.0;
