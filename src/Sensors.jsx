@@ -1,4 +1,5 @@
 
+import { useState } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -23,17 +24,45 @@ ChartJS.register(
 );
 
 // Temporary sample data — we can connect your backend later
-const readings = [
-  { time: '09:00', temperature: 21, noise: 38, light: 250 },
-  { time: '10:00', temperature: 22, noise: 42, light: 400 },
-  { time: '11:00', temperature: 23, noise: 55, light: 650 },
-  { time: '12:00', temperature: 24, noise: 61, light: 800 },
+const readings1 = [
+  { time: '09:00', temperature: 21, noise: 36, light: 100 },
+  { time: '10:00', temperature: 22, noise: 47, light: 300 },
+  { time: '11:00', temperature: 23, noise: 56, light: 750 },
+  { time: '12:00', temperature: 24, noise: 62, light: 800 },
   { time: '13:00', temperature: 23, noise: 48, light: 720 },
-  { time: '14:00', temperature: 22, noise: 45, light: 500 },
+  { time: '14:00', temperature: 22, noise: 60, light: 500 },
+  { time: '15:00', temperature: 22, noise: 30, light: 350 },
+];
+
+const readings2 = [
+  { time: '09:00', temperature: 25, noise: 38, light: 250 },
+  { time: '10:00', temperature: 27, noise: 42, light: 400 },
+  { time: '11:00', temperature: 28, noise: 55, light: 650 },
+  { time: '12:00', temperature: 25, noise: 61, light: 800 },
+  { time: '13:00', temperature: 29, noise: 48, light: 720 },
+  { time: '14:00', temperature: 27, noise: 45, light: 500 },
   { time: '15:00', temperature: 22, noise: 39, light: 350 },
 ];
 
+const readings3 = [
+  { time: '09:00', temperature: 24, noise: 40, light: 250 },
+  { time: '10:00', temperature: 29, noise: 32, light: 400 },
+  { time: '11:00', temperature: 24, noise: 45, light: 650 },
+  { time: '12:00', temperature: 27, noise: 11, light: 800 },
+  { time: '13:00', temperature: 22, noise: 58, light: 720 },
+  { time: '14:00', temperature: 28, noise: 85, light: 500 },
+  { time: '15:00', temperature: 27, noise: 99, light: 350 },
+];
+
+// change to update from the db the most recent time
+const liveReading1 = {temperature: 24, noise: 40, light: 250 };
+const liveReading2 = {temperature: 22, noise: 39, light: 350};
+const liveReading3 = {temperature: 27, noise: 99, light: 350};
+
 function Sensors() {
+  const [readings, setReadings] = useState([]);
+  const [liveReading, setLiveReading] = useState([]);
+
   const data = {
     labels: readings.map((reading) => reading.time),
     datasets: [
@@ -131,15 +160,15 @@ function Sensors() {
           <Line data={data} options={options} />
         </div>
 
-        <button>Zone 1</button>
-        <button>Zone 2</button>
-        <button>Zone 3</button>
+        <button onClick={() => setReadings(readings1)}>Zone 1</button>
+        <button onClick={() => setReadings(readings2)}>Zone 2</button>
+        <button onClick={() => setReadings(readings3)}>Zone 3</button>
       </section>
 
       <section id = "live-readings" className="dashboard-card">
-        <button>Zone 1</button>
-        <button>Zone 2</button>
-        <button>Zone 3</button>
+        <button onClick={() => setLiveReading(liveReading1)}>Zone 1</button>
+        <button onClick={() => setLiveReading(liveReading2)}>Zone 2</button>
+        <button onClick={() => setLiveReading(liveReading3)}>Zone 3</button>
 
         <div class = "card-container">
           <div id = "temperature" className = "reading-card" >get zone temp</div>
