@@ -126,11 +126,27 @@ function Sensors() {
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
 
-      <section className="dashboard-card">
+      <section id = "past-readings" className="dashboard-card">
         <div style={{ position: 'relative', height: '420px', width: '100%' }}>
           <Line data={data} options={options} />
         </div>
+
+        <button>Zone 1</button>
+        <button>Zone 2</button>
+        <button>Zone 3</button>
       </section>
+
+      <section id = "live-readings" className="dashboard-card">
+        <button>Zone 1</button>
+        <button>Zone 2</button>
+        <button>Zone 3</button>
+
+        <div class = "card-container">
+          <div id = "temperature" className = "reading-card" >get zone temp</div>
+          <div id = "noise" className = "reading-card" >get zone noise</div>
+          <div id = "light" className = "reading-card" >get zone light</div>
+        </div>
+        </section>
     </main>
   );
 }

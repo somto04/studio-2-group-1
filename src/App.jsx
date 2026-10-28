@@ -19,7 +19,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/sensors" element={<Sensors />} />
-        <Route path="/user" element={<Movement />} />
+        <Route path="/movement" element={<Movement />} />
       </Routes>
     </BrowserRouter>
   );
