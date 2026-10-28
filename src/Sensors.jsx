@@ -61,7 +61,7 @@ const liveReading3 = {temperature: 27, noise: 99, light: 350};
 
 function Sensors() {
   const [readings, setReadings] = useState([]);
-  const [liveReading, setLiveReading] = useState([]);
+  const [liveReading, setLiveReading] = useState(null);
 
   const data = {
     labels: readings.map((reading) => reading.time),
@@ -166,15 +166,14 @@ function Sensors() {
       </section>
 
       <section id = "live-readings" className="dashboard-card">
+        <div className = "card-container">
+          <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
+          <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
+          <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'}lux </div>
+        </div>
         <button onClick={() => setLiveReading(liveReading1)}>Zone 1</button>
         <button onClick={() => setLiveReading(liveReading2)}>Zone 2</button>
         <button onClick={() => setLiveReading(liveReading3)}>Zone 3</button>
-
-        <div class = "card-container">
-          <div id = "temperature" className = "reading-card" >get zone temp</div>
-          <div id = "noise" className = "reading-card" >get zone noise</div>
-          <div id = "light" className = "reading-card" >get zone light</div>
-        </div>
         </section>
     </main>
   );
