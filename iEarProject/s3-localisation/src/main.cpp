@@ -26,7 +26,17 @@ const char *macToString(uint8_t mac[6])
     return s;
 }
 
-// convert encryption type into readable text
+// BSSIDs of the six lab access points
+const char* targetBSSIDs[NUM_ACCESS_POINTS] = {
+    "", //SATB074_1
+    "", //SATB074_2
+    "", //SATB074_3
+    "", //SATB074_4
+    "", //SATB074_5
+    ""  //SATB074_6
+};
+
+// convert encryption type into text
 const char *encToString(uint8_t enc)
 {
     switch (enc)
@@ -44,10 +54,86 @@ const char *encToString(uint8_t enc)
     }
 }
 
+bool collectFingerprint(RSSIFingerprint& fingerprint, int networkCount)
+{
+    bool found[NUM_ACCESS_POINTS] = {false};
+
+    // default value for access points not detected
+    for (int i = 0; i < NUM_ACCESS_POINTS; i++) {
+        fingerprint.rssi[i] = -100;
+    }
+
+    // examine every detected network
+    for(int i = 0; i < networkCount; i++) {
+        uint8_t bssid[6];
+        WiFi.BSSID(i, bssid);
+
+        String scannedBSSID = macToString(bssid);
+
+        for(int j = 0; j < NUM_ACCESS_POINTS; j++) {
+            if (targetBSSIDs[j][0] != '\0' &&
+            scannedBSSID.equalsIgnoreCase(targetBSSIDs[j])) {
+
+                fingerprint.rssi[j] = WiFi.RSSI(i);
+                found[j] = true;
+                break;
+            }
+        }
+    }
+
+    // check whether all six access points were detected 
+    for (int i = 0; i < NUM_ACCESS_POINTS; i++) {
+        if(!found[i]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void testZoneClassifier()
+{
+    // test the zone classifier with example readings
+    RSSIFingerprint testReadings[3] = {
+        {{-45, -70, -85, -80, -65, -75}},
+        {{-65, -48, -68, -65, -50, -70}},
+        {{-82, -67, -43, -55, -75, -48}}
+    };
+
+    for (int i = 0; i < 3; i++)
+    {
+        int predictedZone = classifyZone(testReadings[i]);
+
+        Serial.printf(
+            "Expected zone: %d | Predicted Zone: %d\n",
+            i + 1, predictedZone
+        );
+    }
+}
+
+// csv will record timestamp, six rssi readings and whether all access points were dtetcted 
+void logFingerprintCSV(
+    const RSSIFingerprint& fingerprint,
+    bool complete
+) {
+    Serial.print("CSV,");
+    Serial.print(millis()); // in milliseconds
+
+    for(int i = 0; i < NUM_ACCESS_POINTS; i++) {
+        Serial.print(",");
+        Serial.print(fingerprint.rssi[i]);
+    }
+
+    Serial.print(",");
+    Serial.println(complete ? "COMPLETE" : "INCOMPLETE");
+}
+
 void setup()
 {
     Serial.begin(115200);
     delay(2000);
+
+    testZoneClassifier(); // simulated test runs once at the start now
 
     /*
     // test the zone classifier with example readings
@@ -88,15 +174,25 @@ void setup()
 
 void loop()
 {
+    /*
     // test the zone classifier with example readings
-    RSSIFingerprint testReading = {-63, -50, -70};
+    RSSIFingerprint testReadings[3] = {
+        {{-45, -70, -85, -80, -65, -75}},
+        {{-65, -48, -68, -65, -50, -70}},
+        {{-82, -67, -43, -55, -75, -48}}
+    };
 
-    int testZone = classifyZone(testReading);
+    for (int i = 0; i < 3; i++)
+    {
+        int predictedZone = classifyZone(testReadings[i]);
 
-    Serial.print("Test zone: ");
-    Serial.println(testZone);
-    delay(1000);
-
+        Serial.print("Expected zone: ");
+        Serial.print(i + 1);
+        Serial.print(" | Predicted zone: ");
+        Serial.print(predictedZone);
+        Serial.print("\n");
+    }*/
+    
     Serial.printf("Beginning scan at %lu\n", millis());
 
     int cnt = WiFi.scanNetworks();
@@ -157,6 +253,32 @@ void loop()
     display.display();
 
     Serial.println("\n--- Sleeping ---\n");
+
+    if (cnt > 0){
+        RSSIFingerprint liveReading;
+
+        bool complete = collectFingerprint(liveReading, cnt);
+        logFingerprintCSV(liveReading, complete);
+
+        Serial.println(" --- Target WAP Readings ---");
+
+        for (int i = 0; i < NUM_ACCESS_POINTS; i++){
+            Serial.printf(
+                "AP%d: %d dBm\n",
+                i + 1,
+                liveReading.rssi[i]
+            );
+        }
+
+        if (complete) {
+            int predictedZone = classifyZone(liveReading);
+
+            Serial.printf("Predicted Zone: %d\n", predictedZone);
+        } 
+        else {
+            Serial.println("Fingerprint incomplete - classification skipped");
+        }
+    }
 
     WiFi.scanDelete();
     delay(500);

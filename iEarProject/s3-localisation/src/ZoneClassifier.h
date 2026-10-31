@@ -1,11 +1,11 @@
 #ifndef ZONE_CLASSIFIER_H
 #define ZONE_CLASSIFIER_H
 
+constexpr int NUM_ACCESS_POINTS = 6;
+
 // holds the structural strengths from three access points
 struct RSSIFingerprint {
-    int ap1;
-    int ap2;
-    int ap3;
+    int rssi[NUM_ACCESS_POINTS];
 };
 
 // work out how different two readings are
