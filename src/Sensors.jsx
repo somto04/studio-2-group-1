@@ -13,6 +13,7 @@ import {
 
 import { Line } from 'react-chartjs-2';
 import Slider from '@mui/material/Slider';
+import { callback } from 'chart.js/helpers';
 
 ChartJS.register(
   CategoryScale,
@@ -26,16 +27,45 @@ ChartJS.register(
 
 // Temporary sample data — we can connect your backend later
 const readings1 = [
-  { time: '09:00', temperature: 21, noise: 36, light: 100 },
-  { time: '10:00', temperature: 22, noise: 47, light: 300 },
-  { time: '11:00', temperature: 23, noise: 56, light: 750 },
-  { time: '12:00', temperature: 24, noise: 62, light: 800 },
-  { time: '13:00', temperature: 23, noise: 48, light: 720 },
-  { time: '14:00', temperature: 22, noise: 60, light: 500 },
-  { time: '15:00', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const readings2 = [
+  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+];
+
+const readings3 = [
+  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+];
+
+const hourlyHistoryReadings1 = [
   { time: '09:00', temperature: 25, noise: 38, light: 250 },
   { time: '10:00', temperature: 27, noise: 42, light: 400 },
   { time: '11:00', temperature: 28, noise: 55, light: 650 },
@@ -45,7 +75,17 @@ const readings2 = [
   { time: '15:00', temperature: 22, noise: 39, light: 350 },
 ];
 
-const readings3 = [
+const hourlyHistoryReadings2 = [
+  { time: '09:00', temperature: 25, noise: 38, light: 250 },
+  { time: '10:00', temperature: 27, noise: 42, light: 400 },
+  { time: '11:00', temperature: 28, noise: 55, light: 650 },
+  { time: '12:00', temperature: 25, noise: 61, light: 800 },
+  { time: '13:00', temperature: 29, noise: 48, light: 720 },
+  { time: '14:00', temperature: 27, noise: 45, light: 500 },
+  { time: '15:00', temperature: 22, noise: 39, light: 350 },
+];
+
+const hourlyHistoryReadings3 = [
   { time: '09:00', temperature: 24, noise: 40, light: 250 },
   { time: '10:00', temperature: 29, noise: 32, light: 400 },
   { time: '11:00', temperature: 24, noise: 45, light: 650 },
@@ -78,15 +118,55 @@ const marks = timeRanges.map((range, value) => ({
   label: range.label,
 }));
 
+function createTimeLabel(t) {
+  const hour = new Date(t).getHours();
+  return `${String(hour).padStart(2, '0')}:00`;
+}
+
 function Sensors() {
   const [readings, setReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
+  const [selectedMinutes, setSelectedMinutes] = useState(
+    timeRanges[timeRanges.length - 1].minutes
+  );
+  const rangeIndex = timeRanges.findIndex(
+    (range) => range.minutes === selectedMinutes
+  );
+  
+ const data = {
+    // labels: readings.map((reading) => reading.time),
+    labels: readings.map((reading) => createTimeLabel(reading.time)),
+    datasets: [
+      {
+        label: 'Temperature (°C)',
+        data: readings.map((reading) => reading.temperature),
+        borderColor: '#ef4444',
+        backgroundColor: '#ef4444',
+        yAxisID: 'temperature',
+        tension: 0.3,
+      },
+      {
+        label: 'Noise (dB)',
+        data: readings.map((reading) => reading.noise),
+        borderColor: '#3b82f6',
+        backgroundColor: '#3b82f6',
+        yAxisID: 'noise',
+        tension: 0.3,
+      },
+      {
+        label: 'Light (lux)',
+        data: readings.map((reading) => reading.light),
+        borderColor: '#eab308',
+        backgroundColor: '#eab308',
+        yAxisID: 'light',
+        tension: 0.3,
+      },
+    ],
+  };
 
-  const [rangeIndex, setRangeIndex] = useState(timeRanges.length - 1);
-  const selectedMinutes = timeRanges[rangeIndex].minutes;
-
-  const data = {
-    labels: readings.map((reading) => reading.time),
+  const hourlyHistoryData = {
+    // labels: readings.map((reading) => reading.time),
+    labels: readings.map((reading) => createTimeLabel(reading.time)),
     datasets: [
       {
         label: 'Temperature (°C)',
@@ -125,7 +205,7 @@ function Sensors() {
     plugins: {
       title: {
         display: true,
-        text: 'Environmental History',
+        text: 'Environmental Hourly History',
       },
       legend: {
         position: 'bottom',
@@ -137,6 +217,14 @@ function Sensors() {
           display: true,
           text: 'Time',
         },
+        ticks: {
+          callback(value) {
+            const index = Number(value);
+            const label = hourlyHistoryData.labels[index];
+            const previousLabel = hourlyHistoryData.labels[index - 1];
+            return label === previousLabel ? '' : label;
+          }
+        }
       },
       temperature: {
         type: 'linear',
@@ -177,6 +265,16 @@ function Sensors() {
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
 
+      <section id = "hourly-history-readings" className="dashboard-card">
+        <div className="chart-container">
+          <Line data={hourlyHistoryData} options={options} />
+        </div>
+
+        <button onClick={() => setReadings(hourlyHistoryReadings1)}>Zone 1</button>
+        <button onClick={() => setReadings(hourlyHistoryReadings2)}>Zone 2</button>
+        <button onClick={() => setReadings(hourlyHistoryReadings3)}>Zone 3</button>
+      </section>
+
       <section id = "past-readings" className="dashboard-card">
         <div className="chart-container">
           <Line data={data} options={options} />
@@ -189,14 +287,14 @@ function Sensors() {
         <Slider
         className='accent'
         aria-label="Time ranges"
-        min={1}
+        min={0}
         max={timeRanges.length - 1}
         value={rangeIndex}
         defaultValue={24}
         step={null}
         valueLabelDisplay="auto"
         marks={marks}
-        onChange={(_, value) => setRangeIndex(value)}
+        onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
         sx={{color: '#1d5843'}}
       />
       </section>
@@ -207,7 +305,7 @@ function Sensors() {
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
-        <button onClick={() => setLiveReading(liveReading1)}>Zone 1</button>
+        <button onClick={() => setReading(liveReading1)}>Zone 1</button>
         <button onClick={() => setLiveReading(liveReading2)}>Zone 2</button>
         <button onClick={() => setLiveReading(liveReading3)}>Zone 3</button>
         </section>
