@@ -59,6 +59,49 @@ const liveReading1 = {temperature: 24, noise: 40, light: 250 };
 const liveReading2 = {temperature: 22, noise: 39, light: 350};
 const liveReading3 = {temperature: 27, noise: 99, light: 350};
 
+const marks = [
+  {
+    value: 1,
+    label: '1min',
+  },
+  {
+    value: 5,
+    label: '5mins'
+  },
+  {
+    value: 10,
+    label: '10mins'
+  },
+  {
+    value: 30,
+    label: '30mins'
+  },
+  {
+    value: 60,
+    label: '1hr'
+  },
+  {
+    value: 2,
+    label: '2hrs'
+  },
+  {
+    value: 6,
+    label: '6hrs'
+  },
+  { 
+    value: 12,
+    label: '12hrs'
+  },
+  {
+    value: 18,
+    label: '18hrs'
+  },
+  {
+    value: 24,
+    label: '24hrs'
+  }
+]
+
 function Sensors() {
   const [readings, setReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
