@@ -64,8 +64,8 @@ float  temp, sound;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-#define SensorNumber 1                 //enables you to identify devices uniquely
-#define ZoneNumber 1
+int SensorNumber;                //enables you to identify devices uniquely
+int ZoneNumber;
 
 //initialize gyroscope values
 float gyroX = 0.0;
@@ -99,6 +99,7 @@ void initialiseSensors();
 void calibrateGyro();
 void display3DGyroValues();
 void syncClock();
+void getConfigDetails();
 String getTimeString();
 
 void setup() {
@@ -414,6 +415,31 @@ void getSoundSample() {
     }
 }
 
+void getConfigDetails() {
+  if (!client.connect(host, 80)) {
+    Serial.println("Could not connect to get config");
+    return;
+  }
+
+  client.println("GET / HTTP/1.1");
+  client.print("Host: ");
+  client.println(host);
+  client.println("Connection: close");
+  client.println();
+
+  while (client.connected()) {
+    if (client.readStringUntil('\n') == "\r") break;
+  }
+
+  String config = client.readStringUntil('\n');
+  config.trim();
+  client.stop();
+
+  int zonePosition = config.indexOf("&Zone=");
+  SensorNumber = config.substring(config.indexOf("Sensor=") + 7, zonePosition).toInt();
+  ZoneNumber = config.substring(zonePosition + 6).toInt();
+}
+
 void connectToServer(){
   
   while(WiFi.status() != WL_CONNECTED) {
@@ -429,6 +455,8 @@ void connectToServer(){
   Serial.println();
   Serial.print("Connected to server IP Address (AP): "); 
   Serial.println(WiFi.localIP());
+
+  getConfigDetails();
 
   display.clearDisplay();                 //clears OLED screen 
   display.setCursor(0,5);
