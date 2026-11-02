@@ -52,14 +52,16 @@
 
 body {
   margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f6fa;
+  color: #1f2937;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 1126px;
   margin: 0 auto;
   text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -70,26 +72,19 @@ h1,
 h2 {
   font-family: var(--heading);
   font-weight: 500;
-  color: var(--text-h);
+  color: black;
 }
 
 h1 {
-  font-size: 56px;
+  font-size: clamp(1.75rem, 5vw, 3.5rem);
   letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  margin: clamp(20px, 3vw, 32px) 0;
 }
 h2 {
-  font-size: 24px;
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
   line-height: 118%;
   letter-spacing: -0.24px;
   margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
 }
 p {
   margin: 0;
@@ -109,23 +104,16 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
-
-
 * {
   box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f3f6fa;
-  color: #1f2937;
 }
 
 .navbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
   padding: 16px 6%;
   background: #12372a;
   color: white;
@@ -138,6 +126,7 @@ body {
 .navbar nav {
   display: flex;
   gap: 24px;
+  flex-wrap: wrap;
 }
 
 .navbar a {
@@ -153,8 +142,9 @@ body {
 
 .page {
   max-width: 1100px;
-  margin: 36px auto;
-  padding: 0 20px;
+  width: 100%;
+  margin: clamp(20px, 4vw, 36px) auto;
+  padding: 0 clamp(16px, 3vw, 20px);
 }
 
 .dashboard-card {
@@ -162,16 +152,74 @@ body {
   border-radius: 12px;
   padding: 24px;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+  width: 100%;
+  max-width: 700px;
+  margin: 20px auto;
 }
 
-@media (max-width: 500px) {
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 420px;
+}
+
+.reading-card {
+  background: white;
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+  flex: 1 1 130px;
+  max-width: 180px;
+  margin: 10px;
+}
+
+.card-container {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+}
+
+button {
+  background: #86efac;
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 3px 12px #12372a;
+  min-width: 100px;
+  color: black;
+  margin: 10px;
+}
+
+button:active {
+  background: #5faa7a;
+}
+
+button:hover {
+  background-color: white;
+}
+
+@media (max-width: 600px) {
   .navbar {
     align-items: flex-start;
     gap: 14px;
     flex-direction: column;
+    padding: 16px;
   }
 
   .navbar nav {
-    gap: 18px;
+    gap: 8px 18px;
+  }
+
+  .dashboard-card {
+    padding: 16px;
+  }
+
+  .chart-container {
+    height: 340px;
+  }
+
+  button {
+    min-width: 0;
+    padding: 10px 12px;
   }
 }
