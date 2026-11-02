@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 
 import { Line } from 'react-chartjs-2';
+import Slider from '@mui/material/Slider';
 
 ChartJS.register(
   CategoryScale,
@@ -59,52 +60,30 @@ const liveReading1 = {temperature: 24, noise: 40, light: 250 };
 const liveReading2 = {temperature: 22, noise: 39, light: 350};
 const liveReading3 = {temperature: 27, noise: 99, light: 350};
 
-const marks = [
-  {
-    value: 1,
-    label: '1min',
-  },
-  {
-    value: 5,
-    label: '5mins'
-  },
-  {
-    value: 10,
-    label: '10mins'
-  },
-  {
-    value: 30,
-    label: '30mins'
-  },
-  {
-    value: 60,
-    label: '1hr'
-  },
-  {
-    value: 2,
-    label: '2hrs'
-  },
-  {
-    value: 6,
-    label: '6hrs'
-  },
-  { 
-    value: 12,
-    label: '12hrs'
-  },
-  {
-    value: 18,
-    label: '18hrs'
-  },
-  {
-    value: 24,
-    label: '24hrs'
-  }
-]
+const timeRanges = [
+  { minutes: 1, label: '1 min' },
+  { minutes: 5, label: '5 mins' },
+  { minutes: 10, label: '10 mins' },
+  { minutes: 30, label: '30 mins' },
+  { minutes: 60, label: '1 hr' },
+  { minutes: 120, label: '2 hrs' },
+  { minutes: 360, label: '6 hrs' },
+  { minutes: 720, label: '12 hrs' },
+  { minutes: 1080, label: '18 hrs' },
+  { minutes: 1440, label: '24 hrs' },
+];
+
+const marks = timeRanges.map((range, value) => ({
+  value,
+  label: range.label,
+}));
 
 function Sensors() {
   const [readings, setReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
+
+  const [rangeIndex, setRangeIndex] = useState(timeRanges.length - 1);
+  const selectedMinutes = timeRanges[rangeIndex].minutes;
 
   const data = {
     labels: readings.map((reading) => reading.time),
@@ -206,6 +185,20 @@ function Sensors() {
         <button onClick={() => setReadings(readings1)}>Zone 1</button>
         <button onClick={() => setReadings(readings2)}>Zone 2</button>
         <button onClick={() => setReadings(readings3)}>Zone 3</button>
+
+        <Slider
+        className='accent'
+        aria-label="Time ranges"
+        min={1}
+        max={timeRanges.length - 1}
+        value={rangeIndex}
+        defaultValue={24}
+        step={null}
+        valueLabelDisplay="auto"
+        marks={marks}
+        onChange={(_, value) => setRangeIndex(value)}
+        sx={{color: '#1d5843'}}
+      />
       </section>
 
       <section id = "live-readings" className="dashboard-card">
