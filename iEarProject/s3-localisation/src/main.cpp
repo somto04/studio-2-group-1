@@ -4,6 +4,76 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include "ZoneClassifier.h"
+# include <HTTPClient.h>
+
+// server wifi connection
+const char* serverSSID = "Team_1";
+const char* serverPassword = "123456789";
+
+// Location API on the server pico
+const char* locationURL = "http://192.168.4.169/location";
+
+bool connectToServer() {
+    if (WiFi.status() == WL_CONNECTED) {
+        return true;
+    }
+
+    Serial.println("Connecting to Team 1...");
+
+    WiFi.begin(serverPassword, serverSSID);
+
+    unsigned long startTime = millis();
+
+    while (WiFi.status() != WL_CONNECTED && millis() - startTime < 10000) {
+        delay(250);
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+        Serial.println("Connected to server WiFi");
+        Serial.print("Mobile Pico IP: ");
+        Serial.print(WiFi.localIP());
+        return true;
+    }
+
+    Serial.println("Failed to connect to server WiFi");
+    return false;
+}
+
+bool sendZoneToServer(int zone) {
+    if (zone < 0 || zone > 3) {
+        Serial.println("Invalid zone - not sent");
+        return false;
+    }
+
+    if(!connectToServer()) {
+        return false;
+    }
+
+    HTTPClient http;
+    
+    http.begin(locationURL);
+    http.addHeader(
+        "Content-Type",
+        "application/x-www-form-urlencoded"
+    );
+
+    String postData = "zone=" + String(zone);
+
+    int responseCode = http.POST(postData);
+
+    Serial.printf(
+        "Location POST response: %d\n", responseCode
+    );
+
+    bool success = responseCode == 200;
+
+    if(!success) {
+        Serial.println("Location update failed");
+    }
+
+    http.end();
+    return success;
+}
 
 // display settings
 #define SCREEN_WIDTH 128
@@ -167,6 +237,10 @@ void setup()
     display.display();
 
     WiFi.mode(WIFI_STA);
+
+    if (connectToServer()) {
+        sendZoneToServer(2);
+    }
 
     Serial.println("S.3 WIFI RSSI Scanner started");
     delay(1000);
