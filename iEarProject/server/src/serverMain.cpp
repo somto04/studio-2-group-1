@@ -24,6 +24,8 @@ IPAddress subnet(255,255,255,0); // keep unchanged
 
 //create a WebServer object on port 80
 WebServer server(80);
+// latest location received from the mobile pico
+int currentZone = 0;
 
 String hourlyHistory[24][4];
 
@@ -33,6 +35,8 @@ void handleNotFound();
 bool ReceivedAnySensor();
 void handleSensors();
 void handleHourlyReport();
+void handleGetLocation();
+void handlePostLocation();
 
 void setup(){
   Serial.begin(115200); // Serial port for debugging purposes
@@ -58,6 +62,8 @@ void setup(){
   //server request commands
   server.on("/", handleRoot);
   server.on("/test", [](){ server.send(200, "text/plain", "The server status is OK"); }); //test the server by giving a status response
+  server.on("/location", HTTP_GET, handleGetLocation);
+  server.on("/location", HTTP_POST, handlePostLocation);
   server.on("/sensor", handleSensors);   //associate the handler function to the path, note /sensor only refreshes the data
   server.onNotFound(handleNotFound);     //handle when a client requests an unknown URI for example something other than "/")
          
@@ -103,3 +109,36 @@ void handleSensors() {
   }
   Serial.println();
 }
+
+void handleGetLocation() {
+  String response = "{\"zone\":" + String(currentZone) + "}";
+
+  server.send(200, "application/json", response);
+}
+
+void handlePostLocation() {
+  if(!server.hasArg("zone")) {
+    server.send(400, "application/json", 
+      "{\"error\":\"Missing zone parameter\"}");
+    return;
+  }
+
+  String zoneInput = server.arg("zone");
+
+  if (zoneInput != "0" &&
+      zoneInput != "1" &&
+      zoneInput != "2" &&
+      zoneInput != "3") {
+    server.send(400, "application/json", 
+      "{\"error\":\"Invalid zone\"}");
+
+    return;
+  }
+
+  currentZone = zoneInput.toInt();
+
+  String response = "{\"zone\":" + String(currentZone) + "}";
+
+  server.send(200, "application.json", response);
+}
+

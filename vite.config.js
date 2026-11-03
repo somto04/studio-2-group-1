@@ -8,4 +8,13 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+
+  server: {
+    proxy: {
+      '/location': {
+        target: 'http://192.168.4.169',
+        changeOrigin: true
+      }
+    }
+  }
 })
