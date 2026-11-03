@@ -37,6 +37,9 @@ const readings1 = [
   { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
   { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
   { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-03T12:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-03T13:30:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-03T13:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const readings2 = [
@@ -123,8 +126,14 @@ function createTimeLabel(t) {
   return `${String(hour).padStart(2, '0')}:00`;
 }
 
+function withinSelectedMinutes(t, selectedMinutes) {
+  const minutesAgo = Math.floor((Date.now() - new Date(t).getTime()) / 60000);
+  return minutesAgo <= selectedMinutes;
+}
+
 function Sensors() {
   const [readings, setReadings] = useState([]);
+  const [hourlyReadings, setHourlyReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
@@ -133,13 +142,15 @@ function Sensors() {
     (range) => range.minutes === selectedMinutes
   );
   
- const data = {
-    // labels: readings.map((reading) => reading.time),
-    labels: readings.map((reading) => createTimeLabel(reading.time)),
+  const filteredReadings = readings.filter((reading) => 
+    withinSelectedMinutes(reading.time, selectedMinutes));
+  
+  const data = {
+    labels: filteredReadings.map((reading) => createTimeLabel(reading.time)),
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: readings.map((reading) => reading.temperature),
+        data: filteredReadings.map((reading) => reading.temperature),
         borderColor: '#ef4444',
         backgroundColor: '#ef4444',
         yAxisID: 'temperature',
@@ -147,7 +158,7 @@ function Sensors() {
       },
       {
         label: 'Noise (dB)',
-        data: readings.map((reading) => reading.noise),
+        data: filteredReadings.map((reading) => reading.noise),
         borderColor: '#3b82f6',
         backgroundColor: '#3b82f6',
         yAxisID: 'noise',
@@ -155,7 +166,7 @@ function Sensors() {
       },
       {
         label: 'Light (lux)',
-        data: readings.map((reading) => reading.light),
+        data: filteredReadings.map((reading) => reading.light),
         borderColor: '#eab308',
         backgroundColor: '#eab308',
         yAxisID: 'light',
@@ -165,12 +176,11 @@ function Sensors() {
   };
 
   const hourlyHistoryData = {
-    // labels: readings.map((reading) => reading.time),
-    labels: readings.map((reading) => createTimeLabel(reading.time)),
+    labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: readings.map((reading) => reading.temperature),
+        data: hourlyReadings.map((reading) => reading.temperature),
         borderColor: '#ef4444',
         backgroundColor: '#ef4444',
         yAxisID: 'temperature',
@@ -178,7 +188,7 @@ function Sensors() {
       },
       {
         label: 'Noise (dB)',
-        data: readings.map((reading) => reading.noise),
+        data: hourlyReadings.map((reading) => reading.noise),
         borderColor: '#3b82f6',
         backgroundColor: '#3b82f6',
         yAxisID: 'noise',
@@ -186,7 +196,7 @@ function Sensors() {
       },
       {
         label: 'Light (lux)',
-        data: readings.map((reading) => reading.light),
+        data: hourlyReadings.map((reading) => reading.light),
         borderColor: '#eab308',
         backgroundColor: '#eab308',
         yAxisID: 'light',
@@ -195,7 +205,7 @@ function Sensors() {
     ],
   };
 
-  const options = {
+const options = {
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -205,7 +215,7 @@ function Sensors() {
     plugins: {
       title: {
         display: true,
-        text: 'Environmental Hourly History',
+        text: 'Environmental History',
       },
       legend: {
         position: 'bottom',
@@ -217,13 +227,70 @@ function Sensors() {
           display: true,
           text: 'Time',
         },
-        ticks: {
-          callback(value) {
-            const index = Number(value);
-            const label = hourlyHistoryData.labels[index];
-            const previousLabel = hourlyHistoryData.labels[index - 1];
-            return label === previousLabel ? '' : label;
-          }
+        // ticks: {
+        //   callback(value) {
+        //     const index = Number(value);
+        //     const label = data.labels[index];
+        //     const previousLabel = data.labels[index - 1];
+        //     return label === previousLabel ? '' : label;
+        //   }
+        // }
+      },
+      temperature: {
+        type: 'linear',
+        position: 'left',
+        title: {
+          display: true,
+          text: 'Temperature (°C)',
+        },
+      },
+      noise: {
+        type: 'linear',
+        position: 'right',
+        title: {
+          display: true,
+          text: 'Noise (dB)',
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+      light: {
+        type: 'linear',
+        position: 'right',
+        offset: true,
+        title: {
+          display: true,
+          text: 'Light (lux)',
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+    },
+  }
+
+  const HourlyOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
+    plugins: {
+      title: {
+        display: true,
+        text: 'Hourly History',
+      },
+      legend: {
+        position: 'bottom',
+      },
+    },
+    scales: {
+      x: {
+        title: {
+          display: true,
+          text: 'Time',
         }
       },
       temperature: {
@@ -267,12 +334,12 @@ function Sensors() {
 
       <section id = "hourly-history-readings" className="dashboard-card">
         <div className="chart-container">
-          <Line data={hourlyHistoryData} options={options} />
+          <Line data={hourlyHistoryData} options={HourlyOptions} />
         </div>
 
-        <button onClick={() => setReadings(hourlyHistoryReadings1)}>Zone 1</button>
-        <button onClick={() => setReadings(hourlyHistoryReadings2)}>Zone 2</button>
-        <button onClick={() => setReadings(hourlyHistoryReadings3)}>Zone 3</button>
+        <button onClick={() => setHourlyReadings(hourlyHistoryReadings1)}>Zone 1</button>
+        <button onClick={() => setHourlyReadings(hourlyHistoryReadings2)}>Zone 2</button>
+        <button onClick={() => setHourlyReadings(hourlyHistoryReadings3)}>Zone 3</button>
       </section>
 
       <section id = "past-readings" className="dashboard-card">
@@ -285,12 +352,11 @@ function Sensors() {
         <button onClick={() => setReadings(readings3)}>Zone 3</button>
 
         <Slider
-        className='accent'
         aria-label="Time ranges"
         min={0}
         max={timeRanges.length - 1}
         value={rangeIndex}
-        defaultValue={24}
+        defaultValue={0}
         step={null}
         valueLabelDisplay="auto"
         marks={marks}
@@ -305,7 +371,7 @@ function Sensors() {
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
-        <button onClick={() => setReading(liveReading1)}>Zone 1</button>
+        <button onClick={() => setLiveReading(liveReading1)}>Zone 1</button>
         <button onClick={() => setLiveReading(liveReading2)}>Zone 2</button>
         <button onClick={() => setLiveReading(liveReading3)}>Zone 3</button>
         </section>
