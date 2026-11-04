@@ -27,19 +27,19 @@ ChartJS.register(
 
 // Temporary sample data — we can connect your backend later
 const readings1 = [
-  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-03T12:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-03T13:30:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-03T13:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-03T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-03T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-03T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-03T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-03T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-03T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-03T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-03T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-03T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-03T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-04T12:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-04T13:30:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-04T13:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const readings2 = [
