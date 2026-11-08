@@ -93,8 +93,9 @@ function withinSelectedMinutes(t, selectedMinutes) {
 function Sensors() {
   const [readings, setReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [historicalZone, setHistoricalZone] = useState(null);
+  const [hourlyZone, setHourlyZone] = useState(null);
+  const [liveZone, setLiveZone] = useState(null);
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
   );
@@ -203,30 +204,35 @@ function Sensors() {
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: filtered.map((reading) => reading.temperature),
+        data: filteredReadings.map((reading) => reading.temperature),
         borderColor: '#b91c1c',
         backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
         borderDash: [8, 5],
         pointStyle: 'circle',
+        borderDash: [8, 5],
+        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
-        data: filtered.map((reading) => reading.noise),
+        data: filteredReadings.map((reading) => reading.noise),
         borderColor: '#1d4ed8',
         backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
         pointStyle: 'rect',
+        pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
-        data: filtered.map((reading) => reading.light),
+        data: filteredReadings.map((reading) => reading.light),
         borderColor: '#854d0e',
         backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
+        borderDash: [2, 4],
+        pointStyle: 'triangle',
         borderDash: [2, 4],
         pointStyle: 'triangle',
       },
@@ -242,27 +248,34 @@ function Sensors() {
         data: hourlyReadings.map((reading) => reading.temperature),
         borderColor: '#b91c1c',
         backgroundColor: '#b91c1c',
+        borderColor: '#b91c1c',
+        backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
-        borderDash: [8, 8], // Dashed line for temperature
+        borderDash: [8, 5],
+        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
         data: hourlyReadings.map((reading) => reading.noise),
         borderColor: '#1d4ed8',
         backgroundColor: '#1d4ed8',
+        borderColor: '#1d4ed8',
+        backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
+        pointStyle: 'rect',
         pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
         data: hourlyReadings.map((reading) => reading.light),
-        borderColor: 'Violet',
-        backgroundColor: 'Violet',
+        borderColor: '#854d0e',
+        backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
-        borderDash: [4,4], // Dotted line for light
+        borderDash: [2, 4],
+        pointStyle: 'triangle',
       },
     ],
   });
@@ -403,67 +416,56 @@ const options = (zone) => ({
     <main className="page">
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
-      {loading && <p>Loading readingsâ€¦</p>}
-      {error && <p role="alert">Could not load readings: {error}</p>}
 
-      <div className = "dashboard-card">
-        <h3>Hourly Readings</h3>
-        <section id = "hourly-history-readings-container" className="card-container">
-          <div className="chart-container" id = "zone1-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[0])} options={HourlyOptions(1)} />
-          </div>
+      <section id="hourly-history-readings" className="dashboard-card" aria-labelledby="hourly-history-title">
+        <h2 id="hourly-history-title">Hourly history</h2>
+        <div className="chart-container">
+          <Line data={hourlyHistoryData} options={HourlyOptions} />
+        </div>
 
-          <div className="chart-container" id = "zone2-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[1])} options={HourlyOptions(2)} />
-          </div>
+        {[[1, hourlyHistoryReadings1], [2, hourlyHistoryReadings2], [3, hourlyHistoryReadings3]].map(([zone, values]) => <button key={zone} id={`zone-${zone}-hourly-values-button`} aria-pressed={hourlyZone === zone} onClick={() => { setHourlyReadings(values); setHourlyZone(zone); }}>Zone {zone}</button>)}
+      </section>
 
-          <div className="chart-container" id = "zone3-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[2])} options={HourlyOptions(3)} />
-          </div>
-        </section>
-      </div>
+      <section id="past-readings" className="dashboard-card" aria-labelledby="past-readings-title">
+        <h2 id="past-readings-title">Recent readings</h2>
+        <div className="chart-container">
+          <Line data={data} options={options} role="img" aria-label="Line chart showing temperature, noise, and light readings over time. Exact filtered values are provided in the table below." />
+        </div>
 
-      <div className = "dashboard-card">
-        <h3>Past Readings</h3>
-        <section id = "past-readings-container" className="card-container">
-          <div className="chart-container" id = "zone1-past-readings">
-            <Line data={data(readingsByZone[0])} options={options(1)} />
-          </div>
+        <table className="readings-table">
+          <caption>Recent sensor readings by time</caption>
+          <thead><tr><th scope="col">Time</th><th scope="col">Temperature (°C)</th><th scope="col">Noise (dB)</th><th scope="col">Light (lux)</th></tr></thead>
+          <tbody>{filteredReadings.map((reading, index) => <tr key={`${reading.time}-${index}`}><th scope="row">{createTimeLabel(reading.time)}</th><td>{reading.temperature}</td><td>{reading.noise}</td><td>{reading.light}</td></tr>)}</tbody>
+        </table>
 
-          <div className="chart-container" id = "zone2-past-readings">
-            <Line data={data(readingsByZone[1])} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
-          </div>
+        {[[1, readings1], [2, readings2], [3, readings3]].map(([zone, values]) => <button key={zone} id={`zone-${zone}-historical-values-button`} aria-pressed={historicalZone === zone} onClick={() => { setReadings(values); setHistoricalZone(zone); }}>Zone {zone}</button>)}
 
-          <div className="chart-container" id = "zone3-past-readings">
-            <Line data={data(readingsByZone[2])} options={options(3)} />
-          </div>
+        <Slider
+        aria-label="Time ranges"
+        getAriaValueText={(value) => timeRanges[value].label}
+        min={0}
+        max={timeRanges.length - 1}
+        value={rangeIndex}
+        defaultValue={0}
+        step={null}
+        valueLabelDisplay="auto"
+        marks={marks}
+        onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
+        sx={{color: '#1d5843'}}
+      />
+      </section>
 
-          <Slider
-          aria-label="Time ranges"
-          min={0}
-          max={timeRanges.length - 1}
-          value={rangeIndex}
-          defaultValue={0}
-          step={null}
-          valueLabelDisplay="auto"
-          marks={marks}
-          onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
-          sx={{color: '#1d5843'}}
-        />
-        </section>
-      </div>
-
-      <section id = "live-readings" className="dashboard-card">
-        <h3>Live Readings</h3>
-        <div className = "card-container">
-          
+      <section id="live-readings" className="dashboard-card" aria-labelledby="live-readings-title">
+        <h2 id="live-readings-title">Live readings</h2>
+        <div className="card-container">
           <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
-        <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setLiveReading(latestReadingsByZone[0])}>Zone 1</button>
-        <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setLiveReading(latestReadingsByZone[1])}>Zone 2</button>
-        <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setLiveReading(latestReadingsByZone[2])}>Zone 3</button>
+        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {liveReading && `Zone ${liveZone} live readings: temperature ${liveReading.temperature} degrees Celsius, noise ${liveReading.noise} decibels, light ${liveReading.light} lux.`}
+        </p>
+        {[[1, liveReading1], [2, liveReading2], [3, liveReading3]].map(([zone, value]) => <button key={zone} id={`zone-${zone}-live-values-button`} aria-pressed={liveZone === zone} onClick={() => { setLiveReading(value); setLiveZone(zone); }}>Zone {zone}</button>)}
         </section>
     </main>
   );
