@@ -9,7 +9,7 @@ function App() {
     <BrowserRouter>
       <header className="navbar">
 
-        <nav>
+        <nav aria-label="Main navigation">
           <NavLink to="/">Home</NavLink>
           <NavLink to="/sensors">Sensor Data Chart</NavLink>
           <NavLink to="/movement">Movement</NavLink>
