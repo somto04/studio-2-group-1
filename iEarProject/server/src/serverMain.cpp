@@ -23,6 +23,8 @@ const char* dataFeedPath = "group1SLS/feeds/data";
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
 const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
+const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
+const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -31,6 +33,7 @@ PubSubClient client(espClient);
 void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
+void sendToDB(String);
 void sendToDB(String);
 
 void setup(){
@@ -100,6 +103,11 @@ void setupWifi() {
         Serial.print(".");
     }
 
+    while (WiFi.localIP().toString() == "0.0.0.0") {
+        delay(500);
+        Serial.print(".");
+    }
+
     IPAddress localIP = WiFi.localIP();
     IPAddress gateway = WiFi.gatewayIP();
     IPAddress subnet  = WiFi.subnetMask();
@@ -117,6 +125,8 @@ void setupWifi() {
     }
 
     Serial.println("");
+    Serial.println("WiFi connected.");
+    Serial.print("Local IP: ");
     Serial.println("WiFi connected.");
     Serial.print("Local IP: ");
     Serial.println(WiFi.localIP());
