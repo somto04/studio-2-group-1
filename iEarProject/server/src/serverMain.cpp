@@ -7,9 +7,9 @@
 #include "LEAmDNS.h"
 #include <W5100lwIP.h>   
 #include <PubSubClient.h>
+#include <ArduinoJson.h>
 #include <lwip/dhcp.h> 
-#include <iostream>
-#include <string>
+#include <HTTPClient.h>
 
 //configure parameters for Access Point
 
@@ -24,8 +24,8 @@ const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 const char* dataFeedPath = "styx_2026/feeds/data";
 
 //Supabase stuff
-// const char* supabaseHost = ;
-// const char* supabaseKey = ;
+const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
+const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -55,6 +55,7 @@ void handleHourlyReport();
 void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
+void sendToDB(String);
 
 void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
@@ -130,7 +131,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     for (unsigned int i = 0; i < length; i++) {
         message += (char)payload[i];
     }
+
+    Serial.print("Data fetched from Adafruit: ");
     Serial.println(message);
+
+    sendToDB(message);
 }
 
 void setupWifi() {
@@ -151,9 +156,30 @@ void setupWifi() {
         Serial.print(".");
     }
 
+    while (WiFi.localIP().toString() == "0.0.0.0") {
+        delay(500);
+        Serial.print(".");
+    }
+
+    IPAddress localIP = WiFi.localIP();
+    IPAddress gateway = WiFi.gatewayIP();
+    IPAddress subnet  = WiFi.subnetMask();
+    IPAddress dnsServer(8, 8, 8, 8);
+    WiFi.config(localIP, gateway, subnet, dnsServer);
+    delay(2000);
+
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+    time_t now = time(nullptr);
+    while (now < 60000) {
+        delay(500);
+        Serial.print(".");
+        now = time(nullptr);
+    }
+
     Serial.println("");
-    Serial.println("WiFi connected!");
-    Serial.print("IP address: ");
+    Serial.println("WiFi connected.");
+    Serial.print("Local IP: ");
     Serial.println(WiFi.localIP());
 }
 
@@ -172,5 +198,72 @@ void reconnectMQTT() {
             Serial.println(" Retrying in 5 seconds...");
             delay(5000);
         }
+    }
+}
+
+void sendToDB(String message) {
+    WiFiClientSecure secureClient;
+    secureClient.stop();
+    secureClient.setInsecure();
+    secureClient.setBufferSizes(2048, 1024);
+
+    HTTPClient https;
+    String url = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
+    Serial.println("Connecting to supabase API");
+
+    if (https.begin(secureClient, url)) {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Connection", "close");
+        Serial.println("Connected");
+        JsonDocument doc;
+
+        int queryStart = message.indexOf('?');
+        String parameters = queryStart >= 0 ? message.substring(queryStart + 1) : message;
+        int pairStart = 0;
+        while (pairStart < parameters.length()) {
+            int pairEnd = parameters.indexOf('&', pairStart);
+            if (pairEnd < 0) pairEnd = parameters.length();
+
+            String pair = parameters.substring(pairStart, pairEnd);
+            int equals = pair.indexOf('=');
+            if (equals > 0) {
+                String key = pair.substring(0, equals);
+                String value = pair.substring(equals + 1);
+                if (key == "light") {
+                    int valueStart = 0;
+                    const char* lightKeys[] = {"lightR", "lightG", "lightB", "lightC"};
+                    for (int i = 0; i < 4; i++) {
+                        int valueEnd = value.indexOf(',', valueStart);
+                        if (valueEnd < 0) valueEnd = value.length();
+                        doc[lightKeys[i]] = value.substring(valueStart, valueEnd);
+                        valueStart = valueEnd + 1;
+                    }
+                } else {
+                    doc[key.c_str()] = value;
+                }
+            }
+            pairStart = pairEnd + 1;
+        }
+
+        String json_payload;
+        serializeJson(doc, json_payload);
+
+        int respCode = https.POST(json_payload);
+
+        if (respCode > 0) {
+            Serial.print("HTTP Code: ");
+            Serial.println(respCode);
+            String response = https.getString();
+            Serial.println("Supabase body: " + response);
+        } else {
+            Serial.print("BearSSL Handshake Error: ");
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+
+        https.end();
+    } else {
+        Serial.println("HTTPS initialization structure failed");
     }
 }
