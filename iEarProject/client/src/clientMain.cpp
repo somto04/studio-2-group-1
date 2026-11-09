@@ -100,7 +100,11 @@ SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 sfe_lsm_data_t gyroData;
 
 //declare the functions implemented in program
-void structureData();
+void initializeSensor();
+// void connectToServer();
+void readSensorMeasurement();     
+void structureSensorData();
+// void sendHTTPSensorData();
 void readLightMeasurements();
 void readClimateValues();
 void onPDMdata();
@@ -150,7 +154,8 @@ void loop() {
     getSoundSample();
     readLightMeasurements();
 
-    structureData();
+    structureSensorData();
+    // sendHTTPSensorData();
     
     display3DGyroValues(); 
     display.display();  
