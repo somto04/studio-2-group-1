@@ -24,7 +24,54 @@ ChartJS.register(
   Tooltip,
   Legend
 );
+<<<<<<< HEAD
 /*
+=======
+
+// Temporary sample data — we can connect your backend later
+const readings1 = [
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T12:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T13:30:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T13:40:00Z', temperature: 21, noise: 38, light: 200 },
+];
+
+const readings2 = [
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-09T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-09T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-09T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+];
+
+const readings3 = [
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+];
+
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
 const hourlyHistoryReadings1 = [
   { time: '2026-11-09T09:00:00Z', temperature: 25, noise: 38, light: 250 },
   { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 42, light: 400 },
@@ -137,6 +184,7 @@ function Sensors() {
   const rangeIndex = timeRanges.findIndex(
     (range) => range.minutes === selectedMinutes
   );
+<<<<<<< HEAD
   const readingsByZone = [1, 2, 3].map((zone) =>
     readings
       .filter((reading) => {
@@ -193,6 +241,8 @@ function Sensors() {
 
   const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
     zoneReadings[zoneReadings.length - 1] || null);
+=======
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
 
   const data = (zoneReadings) => {
     const filtered = zoneReadings.filter((reading) =>
@@ -204,9 +254,15 @@ function Sensors() {
     datasets: [
       {
         label: 'Temperature (°C)',
+<<<<<<< HEAD
         data: filteredReadings.map((reading) => reading.temperature),
         borderColor: '#b91c1c',
         backgroundColor: '#b91c1c',
+=======
+        data: filtered.map((reading) => reading.temperature),
+        borderColor: '#ef4444',
+        backgroundColor: '#ef4444',
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
         yAxisID: 'temperature',
         tension: 0.3,
         borderDash: [8, 5],
@@ -216,9 +272,18 @@ function Sensors() {
       },
       {
         label: 'Noise (dB)',
+<<<<<<< HEAD
         data: filteredReadings.map((reading) => reading.noise),
         borderColor: '#1d4ed8',
         backgroundColor: '#1d4ed8',
+=======
+        data: filtered.map((reading) => reading.noise),
+        borderColor: '#3b82f6',
+        backgroundColor: '#3b82f6',
+        data: readings.map((reading) => reading.noise), 
+        borderColor: 'Orange',
+        backgroundColor: 'Orange',
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
         yAxisID: 'noise',
         tension: 0.3,
         pointStyle: 'rect',
@@ -226,9 +291,15 @@ function Sensors() {
       },
       {
         label: 'Light (lux)',
+<<<<<<< HEAD
         data: filteredReadings.map((reading) => reading.light),
         borderColor: '#854d0e',
         backgroundColor: '#854d0e',
+=======
+        data: filtered.map((reading) => reading.light),
+        borderColor: 'Violet',
+        backgroundColor: 'Violet',
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
         yAxisID: 'light',
         tension: 0.3,
         borderDash: [2, 4],
@@ -423,6 +494,7 @@ const options = (zone) => ({
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
 
+<<<<<<< HEAD
       <section id="hourly-history-readings" className="dashboard-card" aria-labelledby="hourly-history-title">
         <h2 id="hourly-history-title">Hourly history</h2>
         <div className="chart-container">
@@ -464,6 +536,59 @@ const options = (zone) => ({
       <section id="live-readings" className="dashboard-card" aria-labelledby="live-readings-title">
         <h2 id="live-readings-title">Live readings</h2>
         <div className="card-container">
+=======
+      <div className = "dashboard-card">
+        <h3>Hourly Readings</h3>
+        <section id = "hourly-history-readings-container" className="card-container">
+          <div className="chart-container" id = "zone1-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings1)} options={HourlyOptions(1)} />
+          </div>
+
+          <div className="chart-container" id = "zone2-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings2)} options={HourlyOptions(2)} />
+          </div>
+
+          <div className="chart-container" id = "zone3-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings3)} options={HourlyOptions(3)} />
+          </div>
+        </section>
+      </div>
+
+      <div className = "dashboard-card">
+        <h3>Past Readings</h3>
+        <section id = "past-readings-container" className="card-container">
+          <div className="chart-container" id = "zone1-past-readings">
+            <Line data={data(readings1)} options={options(1)} />
+          </div>
+
+          <div className="chart-container" id = "zone2-past-readings">
+            <Line data={data(readings2)} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
+          </div>
+
+          <div className="chart-container" id = "zone3-past-readings">
+            <Line data={data(readings3)} options={options(3)} />
+          </div>
+
+          <Slider
+          aria-label="Time ranges"
+          min={0}
+          max={timeRanges.length - 1}
+          value={rangeIndex}
+          defaultValue={0}
+          step={null}
+          valueLabelDisplay="auto"
+          marks={marks}
+          onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
+          sx={{color: '#1d5843'}}
+        />
+        </section>
+      </div>
+
+      <section id = "live-readings" className="dashboard-card">
+        <h3>Live Readings</h3>
+        <div className = "card-container">
+          
+>>>>>>> 742e875 (made it so that graphs for zone 1 2 and 3 are on the same card and dont have to switch between them)
           <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
