@@ -6,14 +6,30 @@
 //use domain name service library to enable you to worksaround changing IP addresses
 #include "LEAmDNS.h"
 #include <W5100lwIP.h>   
+#include <PubSubClient.h>
 #include <lwip/dhcp.h> 
 #include <iostream>
 #include <string>
 
 //configure parameters for Access Point
 
-const char* ssid_ap = "Team_1";
-const char* password_ap = "123456789";
+const char* ssid = "phone";
+const char* password = "lelelele";
+
+//Adafruit stuff
+const char* mqttBroker  = "io.adafruit.com";
+const int mqttPort      = 1883;
+const char* ioUsername  = "styx_2026";
+const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
+const char* dataFeedPath = "styx_2026/feeds/data";
+
+//Supabase stuff
+// const char* supabaseHost = ;
+// const char* supabaseKey = ;
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+
 int clientCount = 1;
 int zoneCount = 1;
 String configData;
@@ -36,41 +52,37 @@ void handleNotFound();
 bool ReceivedAnySensor();
 void handleSensors();
 void handleHourlyReport();
+void mqttCallback(char*, byte*, unsigned int);
+void setupWifi();
+void reconnectMQTT();
 
 void setup(){
-  Serial.begin(115200); // Serial port for debugging purposes
-
-  //*uncomment if you are using Pico0 as Access Point
-  WiFi.mode(WIFI_AP);
-  delay(10);
-  WiFi.softAPConfig(local_ip, gateway, subnet);
-  if (!WiFi.softAP(ssid_ap, password_ap)) {
-    Serial.println("Failed to start WiFi access point");
-    while (true) {
-      delay(1000);
-    }
-  }
-
-  Serial.print("WiFi access point started: ");
-  Serial.println(ssid_ap);
-  Serial.print("IP address:\t");
-  Serial.println(WiFi.softAPIP());
-  Serial.println("");
-  
+    Serial.begin(115200); // Serial port for debugging purposes
   
   //server request commands
-  server.on("/", handleRoot);
-  server.on("/test", [](){ server.send(200, "text/plain", "The server status is OK"); }); //test the server by giving a status response
-  server.on("/sensor", handleSensors);   //associate the handler function to the path, note /sensor only refreshes the data
-  server.onNotFound(handleNotFound);     //handle when a client requests an unknown URI for example something other than "/")
+//   server.on("/", handleRoot);
+//   server.on("/test", [](){ server.send(200, "text/plain", "The server status is OK"); }); //test the server by giving a status response
+//   server.on("/sensor", handleSensors);   //associate the handler function to the path, note /sensor only refreshes the data
+//   server.onNotFound(handleNotFound);     //handle when a client requests an unknown URI for example something other than "/")
          
-  Serial.println("HTTP server started");
-  server.begin();
+//   Serial.println("HTTP server started");
+//   server.begin();
+
+    setupWifi();
+
+    client.setServer(mqttBroker, mqttPort);
+    client.setCallback(mqttCallback);
 }
 
 void loop(){
-  server.handleClient();   //listen for client connections
+//   server.handleClient();   //listen for client connections
   //MDNS.update();
+
+    if (WiFi.status() != WL_CONNECTED) setupWifi();
+    if (!client.connected()) reconnectMQTT();
+
+    client.loop();
+    delay(10);
 }
 
 // Functions from here...
@@ -112,4 +124,56 @@ void handleSensors() {
     Serial.println(" ");
   }
   Serial.println();
+}
+
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+    Serial.print("Data updated on Adafruit Feed: ");
+    
+    String message = "";
+    for (unsigned int i = 0; i < length; i++) {
+        message += (char)payload[i];
+    }
+    Serial.println(message);
+}
+
+void setupWifi() {
+    delay(10);
+    Serial.println();
+    Serial.print("Connecting to ");
+    Serial.println(ssid);
+
+    WiFi.disconnect();
+    WiFi.end();
+    delay(2000);
+
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid, password);
+
+    while (WiFi.status() != WL_CONNECTED) {
+        delay(500);
+        Serial.print(".");
+    }
+
+    Serial.println("");
+    Serial.println("WiFi connected!");
+    Serial.print("IP address: ");
+    Serial.println(WiFi.localIP());
+}
+
+void reconnectMQTT() {
+    while (!client.connected()) {
+        Serial.print("Connecting to Adafruit IO...");
+        const char* serverID = "4";
+        
+        if (client.connect(serverID, ioUsername, ioKey)) {
+            Serial.println("Connected.");
+
+            client.subscribe(dataFeedPath); 
+        } else {
+            Serial.print("Failed, rc=");
+            Serial.print(client.state());
+            Serial.println(" Retrying in 5 seconds...");
+            delay(5000);
+        }
+    }
 }
