@@ -14,6 +14,7 @@
 #include <string>
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
+#include <PubSubClient.h>
 
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
@@ -57,29 +58,35 @@ Bme68x bme;
 
 const char* ssid      = "phone";
 const char* password  = "lelelele";
+// const char* host      = "192.168.4.169";
 
-// MQTT Broker Configuration
+// MQTT Broker Configuration (Change these to your broker credentials)
 const char* mqttServer   = "io.adafruit.com"; 
 const int mqttPort       = 1883;
-const char* mqttUsername = "group1SLS";
+const char* mqttUsername = "styx_2026";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
 const char* dataFeedPath = "styx_2026/feeds/Data";
+// const char* soundFeedPath = "styx_2026/feeds/Sound";
+// const char* lightFeedPath = "styx_2026/feeds/Lights";
+// const char* objectAccessedFeedPath = "styx_2026/feeds/Objects";
+// const char* timeFeedPath = "styx_2026/feeds/Time";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
 
+// WiFiClient client;
 String sensorData;                     //variable to hold sensor data for posting
+
 
 float  temp, sound;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-String SensorNumber = "1"; //Change this to random int generation then .c_str()
-int ZoneNumber = 1; //Going to be found using localisation code
+String SensorNumber = "1";                //enables you to identify devices uniquely
+int ZoneNumber;
 
 unsigned long int lastPush = 0;
-int pushInterval = 5000; //Push interval (ms)
 
 //initialize gyroscope values
 float gyroX = 0.0;
@@ -99,7 +106,11 @@ SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 sfe_lsm_data_t gyroData;
 
 //declare the functions implemented in program
-void structureData();
+void initializeSensor();
+// void connectToServer();
+void readSensorMeasurement();     
+void structureSensorData();
+// void sendHTTPSensorData();
 void readLightMeasurements();
 void readClimateValues();
 void onPDMdata();
@@ -108,13 +119,18 @@ void resetDisplay(int);
 void initialiseSensors();
 void calibrateGyro();
 void display3DGyroValues();
+void syncClock();
+// void getConfigDetails();
+String getTimeString();
 void setupWifi();
 void reconnectMQTT();
+float foo(); //GET RID OF THIS
 void sendDataToServer();
 
 void setup() {
     Serial.begin(115200);
     Wire.begin();
+    
     
     Serial.println();
     delay(10);
@@ -123,22 +139,20 @@ void setup() {
         Serial.println(F("SSD1306 allocation failed; check wiring and I2C address."));
         while (true) {
             delay(1000);
+        while (true) {
+            delay(1000);
         }
     }
 
     resetDisplay(0);
     delay(1000);
     display.clearDisplay();
+    // connectToServer();
     setupWifi();
     initialiseSensors();
+    syncClock();
 
     client.setServer(mqttServer, mqttPort);
-    
-    resetDisplay(0);
-    readClimateValues();
-    getSoundSample();
-    readLightMeasurements();
-    delay(2000);
 }
 
 void loop() {
@@ -147,13 +161,25 @@ void loop() {
     getSoundSample();
     readLightMeasurements();
 
-    structureData();
+    structureSensorData();
+    // sendHTTPSensorData();
     
     display3DGyroValues(); 
     display.display();  
 
     sendDataToServer();
     delay(100);
+}
+
+void syncClock() { // for getting accurate time 
+  NTP.begin("pool.ntp.org", "time.nist.gov");
+  if (!NTP.waitSet(15000)) {
+      Serial.println("NTP time sync failed");
+  }
+
+  // UK time, including daylight saving time
+  setenv("TZ", "GMT0BST,M3.5.0/1,M10.5.0/2", 1);
+  tzset();
 }
 
 void initialiseSensors() {
@@ -324,6 +350,7 @@ void readClimateValues() {
         temp = data.temperature - 4.49;
         Serial.print(String(temp) + ", ");
         prev_temp = data.temperature-4.49;
+        // if (data.gas_index == 2) delay(250);
         display.setCursor(0,0);
         display.print("Temperature: ");
         display.print(String(temp));
@@ -419,7 +446,100 @@ void getSoundSample() {
     }
 }
 
-void structureData() {
+//Get config details from server pico
+// void getConfigDetails() {
+//   if (!client.connect(host, 80)) {
+//     Serial.println("Could not connect to get config");
+//     return;
+//   }
+
+//   client.println("GET / HTTP/1.1");
+//   client.print("Host: ");
+//   client.println(host);
+//   client.println("Connection: close");
+//   client.println();
+
+//   while (client.connected()) {
+//     if (client.readStringUntil('\n') == "\r") break;
+//   }
+
+//   String config = client.readStringUntil('\n');
+//   config.trim();
+//   client.stop();
+
+//   int zonePosition = config.indexOf("&Zone=");
+//   SensorNumber = config.substring(config.indexOf("Sensor=") + 7, zonePosition).toInt();
+//   ZoneNumber = config.substring(zonePosition + 6).toInt();
+// }
+
+//Connecting to server pico
+// void connectToServer(){
+  
+//   while(WiFi.status() != WL_CONNECTED) {
+//     Serial.println("Attempting to connect to Server");
+//     display.clearDisplay();                 //clears OLED screen 
+//     display.setCursor(0,20);
+//     display.println("Attempting to connect");
+//      display.setCursor(0,30);
+//     display.println("to server ...."); 
+//     display.display();
+//     delay(500);
+//   }
+//   Serial.println();
+//   Serial.print("Connected to server IP Address (AP): "); 
+//   Serial.println(WiFi.localIP());
+
+//   getConfigDetails();
+
+//   display.clearDisplay();                 //clears OLED screen 
+//   display.setCursor(0,5);
+//   display.print("Sensor No: ");
+//   display.println(String(SensorNumber));
+//   display.print("Zone No: ");
+//   display.println(String(ZoneNumber));
+//   display.setCursor(0,15);
+
+//   display.setCursor(0,35);
+//   display.println("Connected to server");
+//   display.setCursor(0,45);
+//   display.print("@IP: ");
+//   display.println(F(host));
+//   display.display();
+// }
+
+String getTimeString() {
+  time_t currentTime = time(NULL);
+  struct tm *timeInfo = localtime(&currentTime);
+
+  char timeString[9];
+  strftime(timeString, sizeof(timeString), "%H:%M:%S", timeInfo);
+
+  return String(timeString);
+}
+
+// void sendHTTPSensorData() {
+//   //if disconnected loop until reconnected
+//   while (!client.connected()) {
+//     Serial.print("Attempting connection...");
+//     if (client.connect(host,80)) {
+//       Serial.println("connected");
+//     } else {
+//       Serial.println(" try again in 500 ms");
+//       delay(500); //wait 5ms before trying again
+//     }
+//   }
+//   client.print("GET /");
+//   client.print(sensorData);
+//   client.println(" HTTP/1.1");
+//   client.print("Host: ");
+//   client.println(host);
+//   client.println("Connection: close");
+//   client.println();
+//   delay(500);
+//   client.stop();                             //stop client
+// }
+
+void structureSensorData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
@@ -437,7 +557,6 @@ void resetDisplay(int cursor) {
   display.setCursor(0,cursor);                 //Start at top-left corner (Col=0, Row=0)
 }
 
-//Needs to be changed to include timeout loop
 void setupWifi() {
     delay(10);
     display.clearDisplay();
@@ -455,24 +574,7 @@ void setupWifi() {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
-    double timeoutStart = millis();
-
     while (WiFi.status() != WL_CONNECTED) {
-        if (millis() - timeoutStart < 20000) {
-            delay(500);
-            Serial.print(".");
-        } else {
-            WiFi.disconnect();
-            WiFi.end();
-            Serial.println("\nConnection timeout, retrying in 3 seconds.");
-            delay(3000);
-            WiFi.mode(WIFI_STA);
-            WiFi.begin(ssid, password);
-            timeoutStart = millis();
-        }
-    }
-
-    while (WiFi.localIP().toString() == "0.0.0.0") {
         delay(500);
         Serial.print(".");
     }
@@ -498,14 +600,18 @@ void reconnectMQTT() {
     }
 }
 
+float foo() {
+    return 24.50;
+}
+
 void sendDataToServer() {
-    if (millis() - lastPush < pushInterval) return;
+    if (millis() - lastPush < 2000) return;
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
 
     client.loop();
-    String payload = String(sensorData);
-    payload.trim();
-    client.publish(dataFeedPath, payload.c_str());
+    String currentReading = sensorData; //sensorData
+
+    client.publish(dataFeedPath, currentReading.c_str());
     lastPush = millis();
 }
