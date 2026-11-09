@@ -579,6 +579,11 @@ void setupWifi() {
         Serial.print(".");
     }
 
+    while (WiFi.localIP().toString() == "0.0.0.0") {
+        delay(500);
+        Serial.print(".");
+    }
+
     Serial.println("");
     Serial.println("WiFi connected!");
     Serial.print("IP address: ");
@@ -610,8 +615,8 @@ void sendDataToServer() {
     if (!client.connected()) reconnectMQTT();
 
     client.loop();
-    String currentReading = sensorData; //sensorData
-
-    client.publish(dataFeedPath, currentReading.c_str());
+    String payload = String(sensorData);
+    payload.trim();
+    client.publish(dataFeedPath, payload.c_str());
     lastPush = millis();
 }
