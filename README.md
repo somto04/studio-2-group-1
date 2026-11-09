@@ -21,3 +21,4 @@ If you are developing a production application, we recommend using TypeScript wi
 ## Development
 
 Use `npm run dev` to run the website locally.
+npm install @mui/material @emotion/react @emotion/styled
