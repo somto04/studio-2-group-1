@@ -27,75 +27,75 @@ ChartJS.register(
 
 // Temporary sample data — we can connect your backend later
 const readings1 = [
-  { time: '2026-11-03T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-03T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-03T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-03T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-03T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-03T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-03T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-03T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-03T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-03T19:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-04T12:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-04T13:30:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-04T13:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T12:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T13:30:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-09T13:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const readings2 = [
-  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-09T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-09T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-09T19:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const readings3 = [
-  { time: '2026-11-02T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-02T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-02T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-02T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-02T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-02T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-02T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-02T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-02T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-02T19:40:00Z', temperature: 21, noise: 38, light: 200 },
+  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
+  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
+  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
+  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
+  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
+  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
+  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
+  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
+  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
+  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
 ];
 
 const hourlyHistoryReadings1 = [
-  { time: '09:00', temperature: 25, noise: 38, light: 250 },
-  { time: '10:00', temperature: 27, noise: 42, light: 400 },
-  { time: '11:00', temperature: 28, noise: 55, light: 650 },
-  { time: '12:00', temperature: 25, noise: 61, light: 800 },
-  { time: '13:00', temperature: 29, noise: 48, light: 720 },
-  { time: '14:00', temperature: 27, noise: 45, light: 500 },
-  { time: '15:00', temperature: 22, noise: 39, light: 350 },
+  { time: '2026-11-09T09:00:00Z', temperature: 25, noise: 38, light: 250 },
+  { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 42, light: 400 },
+  { time: '2026-11-09T11:00:00Z', temperature: 28, noise: 55, light: 650 },
+  { time: '2026-11-09T12:00:00Z', temperature: 25, noise: 61, light: 800 },
+  { time: '2026-11-09T13:00:00Z', temperature: 29, noise: 48, light: 720 },
+  { time: '2026-11-09T14:00:00Z', temperature: 27, noise: 45, light: 500 },
+  { time: '2026-11-09T15:00:00Z', temperature: 22, noise: 39, light: 350 },
 ];
 
 const hourlyHistoryReadings2 = [
-  { time: '09:00', temperature: 25, noise: 38, light: 250 },
-  { time: '10:00', temperature: 27, noise: 42, light: 400 },
-  { time: '11:00', temperature: 28, noise: 55, light: 650 },
-  { time: '12:00', temperature: 25, noise: 61, light: 800 },
-  { time: '13:00', temperature: 29, noise: 48, light: 720 },
-  { time: '14:00', temperature: 27, noise: 45, light: 500 },
-  { time: '15:00', temperature: 22, noise: 39, light: 350 },
+  { time: '2026-11-09T09:00:00Z', temperature: 26, noise: 22, light: 320 },
+  { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 67, light: 540 },
+  { time: '2026-11-09T11:00:00Z', temperature: 23, noise: 192, light: 750 },
+  { time: '2026-11-09T12:00:00Z', temperature: 28, noise: 89, light: 550 },
+  { time: '2026-11-09T13:00:00Z', temperature: 22, noise: 48, light: 990 },
+  { time: '2026-11-09T14:00:00Z', temperature: 20, noise: 45, light: 500 },
+  { time: '2026-11-09T15:00:00Z', temperature: 21, noise: 39, light: 350 },
 ];
 
 const hourlyHistoryReadings3 = [
-  { time: '09:00', temperature: 24, noise: 40, light: 250 },
-  { time: '10:00', temperature: 29, noise: 32, light: 400 },
-  { time: '11:00', temperature: 24, noise: 45, light: 650 },
-  { time: '12:00', temperature: 27, noise: 11, light: 800 },
-  { time: '13:00', temperature: 22, noise: 58, light: 720 },
-  { time: '14:00', temperature: 28, noise: 85, light: 500 },
-  { time: '15:00', temperature: 27, noise: 99, light: 350 },
+  { time: '2026-11-09T09:00:00Z', temperature: 24, noise: 40, light: 250 },
+  { time: '2026-11-09T10:00:00Z', temperature: 29, noise: 32, light: 400 },
+  { time: '2026-11-09T11:00:00Z', temperature: 24, noise: 45, light: 650 },
+  { time: '2026-11-09T12:00:00Z', temperature: 27, noise: 11, light: 800 },
+  { time: '2026-11-09T13:00:00Z', temperature: 22, noise: 58, light: 720 },
+  { time: '2026-11-09T14:00:00Z', temperature: 28, noise: 85, light: 500 },
+  { time: '2026-11-09T15:00:00Z', temperature: 27, noise: 99, light: 350 },
 ];
 
 // change to update from the db the most recent time
@@ -144,18 +144,20 @@ function Sensors() {
   const rangeIndex = timeRanges.findIndex(
     (range) => range.minutes === selectedMinutes
   );
-  
-  const filteredReadings = readings.filter((reading) => 
-    withinSelectedMinutes(reading.time, selectedMinutes));
-  
-  const data = {
-    labels: filteredReadings.map((reading) => createTimeLabel(reading.time)),
+
+  const data = (zoneReadings) => {
+    const filtered = zoneReadings.filter((reading) =>
+      withinSelectedMinutes(reading.time, selectedMinutes)
+    );
+
+  return {
+    labels: filtered.map((reading) => createTimeLabel(reading.time)),
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: filteredReadings.map((reading) => reading.temperature),
-        borderColor: '#b91c1c',
-        backgroundColor: '#b91c1c',
+        data: filtered.map((reading) => reading.temperature),
+        borderColor: '#ef4444',
+        backgroundColor: '#ef4444',
         yAxisID: 'temperature',
         tension: 0.3,
         borderDash: [8, 5],
@@ -163,18 +165,21 @@ function Sensors() {
       },
       {
         label: 'Noise (dB)',
-        data: filteredReadings.map((reading) => reading.noise),
-        borderColor: '#1d4ed8',
-        backgroundColor: '#1d4ed8',
+        data: filtered.map((reading) => reading.noise),
+        borderColor: '#3b82f6',
+        backgroundColor: '#3b82f6',
+        data: readings.map((reading) => reading.noise), 
+        borderColor: 'Orange',
+        backgroundColor: 'Orange',
         yAxisID: 'noise',
         tension: 0.3,
         pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
-        data: filteredReadings.map((reading) => reading.light),
-        borderColor: '#854d0e',
-        backgroundColor: '#854d0e',
+        data: filtered.map((reading) => reading.light),
+        borderColor: 'Violet',
+        backgroundColor: 'Violet',
         yAxisID: 'light',
         tension: 0.3,
         borderDash: [2, 4],
@@ -182,9 +187,10 @@ function Sensors() {
       },
     ],
   };
+};
 
-  const hourlyHistoryData = {
-    labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
+  const hourlyHistoryData = (hourlyReadings) => ({
+  labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
     datasets: [
       {
         label: 'Temperature (°C)',
@@ -216,9 +222,9 @@ function Sensors() {
         pointStyle: 'triangle',
       },
     ],
-  };
+  });
 
-const options = {
+const options = (zone) => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -228,7 +234,7 @@ const options = {
     plugins: {
       title: {
         display: true,
-        text: 'Environmental History',
+        text: `Zone ${zone} - Environmental History`,
       },
       legend: {
         position: 'bottom',   
@@ -251,6 +257,7 @@ const options = {
         // }
       },
       temperature: {
+        display: 'auto',
         type: 'linear',
         position: 'left',
         title: {
@@ -259,6 +266,7 @@ const options = {
         },
       },
       noise: {
+        display: 'auto',
         type: 'linear',
         position: 'right',
         title: {
@@ -270,6 +278,7 @@ const options = {
         },
       },
       light: {
+        display: 'auto',
         type: 'linear',
         position: 'right',
         offset: true,
@@ -282,9 +291,9 @@ const options = {
         },
       },
     },
-  }
+  })
 
-  const HourlyOptions = {
+  const HourlyOptions = (zone) => ({
     responsive: true,
     maintainAspectRatio: false,
     interaction: {
@@ -294,7 +303,7 @@ const options = {
     plugins: {
       title: {
         display: true,
-        text: 'Hourly History',
+        text: `Zone ${zone} - Hourly History`,
       },
       legend: {
         position: 'bottom',
@@ -308,6 +317,7 @@ const options = {
         }
       },
       temperature: {
+        display: 'auto',
         type: 'linear',
         position: 'left',
         title: {
@@ -316,6 +326,7 @@ const options = {
         },
       },
       noise: {
+        display: 'auto',
         type: 'linear',
         position: 'right',
         title: {
@@ -327,6 +338,7 @@ const options = {
         },
       },
       light: {
+        display: 'auto',
         type: 'linear',
         position: 'right',
         offset: true,
@@ -342,54 +354,64 @@ const options = {
         },
       },
     },
-  };
+  });
 
   return (
     <main className="page">
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
 
-      <section id="hourly-history-readings" className="dashboard-card" aria-labelledby="hourly-history-title">
-        <h2 id="hourly-history-title">Hourly history</h2>
-        <div className="chart-container">
-          <Line data={hourlyHistoryData} options={HourlyOptions} />
-        </div>
+      <div className = "dashboard-card">
+        <h3>Hourly Readings</h3>
+        <section id = "hourly-history-readings-container" className="card-container">
+          <div className="chart-container" id = "zone1-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings1)} options={HourlyOptions(1)} />
+          </div>
 
-        {[[1, hourlyHistoryReadings1], [2, hourlyHistoryReadings2], [3, hourlyHistoryReadings3]].map(([zone, values]) => <button key={zone} id={`zone-${zone}-hourly-values-button`} aria-pressed={hourlyZone === zone} onClick={() => { setHourlyReadings(values); setHourlyZone(zone); }}>Zone {zone}</button>)}
-      </section>
+          <div className="chart-container" id = "zone2-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings2)} options={HourlyOptions(2)} />
+          </div>
 
-      <section id="past-readings" className="dashboard-card" aria-labelledby="past-readings-title">
-        <h2 id="past-readings-title">Recent readings</h2>
-        <div className="chart-container">
-          <Line data={data} options={options} role="img" aria-label="Line chart showing temperature, noise, and light readings over time. Exact filtered values are provided in the table below." />
-        </div>
+          <div className="chart-container" id = "zone3-hourly-history">
+            <Line data={hourlyHistoryData(hourlyHistoryReadings3)} options={HourlyOptions(3)} />
+          </div>
+        </section>
+      </div>
 
-        <table className="readings-table">
-          <caption>Recent sensor readings by time</caption>
-          <thead><tr><th scope="col">Time</th><th scope="col">Temperature (°C)</th><th scope="col">Noise (dB)</th><th scope="col">Light (lux)</th></tr></thead>
-          <tbody>{filteredReadings.map((reading, index) => <tr key={`${reading.time}-${index}`}><th scope="row">{createTimeLabel(reading.time)}</th><td>{reading.temperature}</td><td>{reading.noise}</td><td>{reading.light}</td></tr>)}</tbody>
-        </table>
+      <div className = "dashboard-card">
+        <h3>Past Readings</h3>
+        <section id = "past-readings-container" className="card-container">
+          <div className="chart-container" id = "zone1-past-readings">
+            <Line data={data(readings1)} options={options(1)} />
+          </div>
 
-        {[[1, readings1], [2, readings2], [3, readings3]].map(([zone, values]) => <button key={zone} id={`zone-${zone}-historical-values-button`} aria-pressed={historicalZone === zone} onClick={() => { setReadings(values); setHistoricalZone(zone); }}>Zone {zone}</button>)}
+          <div className="chart-container" id = "zone2-past-readings">
+            <Line data={data(readings2)} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
+          </div>
 
-        <Slider
-        aria-label="Time ranges"
-        getAriaValueText={(value) => timeRanges[value].label}
-        min={0}
-        max={timeRanges.length - 1}
-        value={rangeIndex}
-        defaultValue={0}
-        step={null}
-        valueLabelDisplay="auto"
-        marks={marks}
-        onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
-        sx={{color: '#1d5843'}}
-      />
-      </section>
+          <div className="chart-container" id = "zone3-past-readings">
+            <Line data={data(readings3)} options={options(3)} />
+          </div>
 
-      <section id="live-readings" className="dashboard-card" aria-labelledby="live-readings-title">
-        <h2 id="live-readings-title">Live readings</h2>
-        <div className="card-container">
+          <Slider
+          aria-label="Time ranges"
+          min={0}
+          max={timeRanges.length - 1}
+          value={rangeIndex}
+          defaultValue={0}
+          step={null}
+          valueLabelDisplay="auto"
+          marks={marks}
+          onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
+          sx={{color: '#1d5843'}}
+        />
+        </section>
+      </div>
+
+      <section id = "live-readings" className="dashboard-card">
+        <h3>Live Readings</h3>
+        <div className = "card-container">
+          
           <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
