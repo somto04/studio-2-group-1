@@ -153,13 +153,13 @@ code {
   padding: 24px;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
   width: 100%;
-  max-width: 700px;
+  max-width: 1800px;
   margin: 20px auto;
 }
 
 .chart-container {
   position: relative;
-  width: 100%;
+  width: 50%;
   height: 420px;
 }
 
