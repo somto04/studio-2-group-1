@@ -164,9 +164,6 @@ function Sensors() {
         data: filtered.map((reading) => reading.noise),
         borderColor: '#3b82f6',
         backgroundColor: '#3b82f6',
-        data: readings.map((reading) => reading.noise), 
-        borderColor: 'Orange',
-        backgroundColor: 'Orange',
         yAxisID: 'noise',
         tension: 0.3,
       },
@@ -193,6 +190,7 @@ function Sensors() {
         backgroundColor: '#ef4444',
         yAxisID: 'temperature',
         tension: 0.3,
+        borderDash: [8, 8], // Dashed line for temperature
       },
       {
         label: 'Noise (dB)',
@@ -205,10 +203,11 @@ function Sensors() {
       {
         label: 'Light (lux)',
         data: hourlyReadings.map((reading) => reading.light),
-        borderColor: '#eab308',
-        backgroundColor: '#eab308',
+        borderColor: 'Violet',
+        backgroundColor: 'Violet',
         yAxisID: 'light',
         tension: 0.3,
+        borderDash: [4,4], // Dotted line for light
       },
     ],
   });
