@@ -80,6 +80,9 @@ void handleRoot() {
   server.send(200, "text/plain", configData);
   clientCount ++;
   zoneCount ++;
+
+  // keeps the lab to only having 3 zones regardless of how many sensors it has 
+  if (zoneCount > 3) zoneCount = 1;
 }
 
 void handleNotFound(){
