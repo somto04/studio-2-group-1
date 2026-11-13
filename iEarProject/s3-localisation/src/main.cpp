@@ -1,602 +1,381 @@
 #include <Arduino.h>
+#include <BTstackLib.h>
 #include <WiFi.h>
-#include <Wire.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
-#include "ZoneClassifier.h"
 #include <HTTPClient.h>
 
-// server wifi connection
-const char *serverSSID = "Team_1";
-const char *serverPassword = "123456789";
+// The six iBeacon UUID endings detected in B076
+const char *beaconUUIDs[6] = {
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A1",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A2",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A3",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A4",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A5",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A6"};
 
-// Location API on the server pico
-const char *locationURL = "http://192.168.4.169/location";
+const float zoneFingerprints[3][6] = {
+    {-70.67, -67.58, -79.37, -80.28, -77.86, -68.05},
+    {-75.24, -68.34, -72.92, -75.41, -70.44, -73.31},
+    {-77.41, -74.93, -64.92, -68.77, -68.46, -77.58}};
 
-// server endpoint for collecting readings for calibration
-const char *rssiURL = "http://192.168.4.169/rssi";
+const char *WIFI_SSID = "Team_1";
+const char *WIFI_PASSWORD = "123456789";
 
-// calibration mode
-bool calibrationMode = false;
+const char *SERVER_URL = "http://192.168.4.169/location";
 
-// physical zone where the mobile pico is 
-int calibrationZone = 1;
+//const unsigned long HEARTBEAT_INTERVAL = 10000;
+//unsigned long lastHeartbeatAttempt = 0;
 
 
-bool connectToServer()
+int lastSentZone = 0;
+int confirmedZone = 0;
+
+int candidateZone = 0;
+int consecutiveCount = 0;
+
+// Controls how often failed zone updates are retried
+unsigned long lastSendAttempt = 0;
+const unsigned long SEND_RETRY_MS = 3000;
+
+bool wasWiFiConnected = false;
+// Temporary test mode for testing outside the lab
+const bool TEST_MODE = true;
+
+unsigned long lastTestChange = 0;
+const unsigned long TEST_INTERVAL = 15000;
+
+const int REQUIRED_CONSECUTIVE = 2;
+
+unsigned long lastWiFiAttempt = 0;
+const unsigned long WIFI_RETRY_MS = 10000;
+
+void sendZoneToServer(int zone)
 {
-    if (WiFi.status() == WL_CONNECTED)
+    if (WiFi.status() != WL_CONNECTED)
     {
-        return true;
-    }
-
-    Serial.println("Connecting to Team 1...");
-
-    WiFi.begin(serverSSID, serverPassword);
-
-    unsigned long startTime = millis();
-
-    while (WiFi.status() != WL_CONNECTED && millis() - startTime < 10000)
-    {
-        delay(250);
-    }
-
-    if (WiFi.status() == WL_CONNECTED)
-    {
-        Serial.println("Connected to server WiFi");
-        Serial.print("Mobile Pico IP: ");
-        Serial.print(WiFi.localIP());
-        return true;
-    }
-
-    Serial.println("Failed to connect to server WiFi");
-    return false;
-}
-
-bool sendZoneToServer(int zone)
-{
-    if (zone < 0 || zone > 3)
-    {
-        Serial.println("Invalid zone - not sent");
-        return false;
-    }
-
-    if (!connectToServer())
-    {
-        return false;
+        Serial.println("Cannot send zone: Wi-Fi disconnected");
+        return;
     }
 
     HTTPClient http;
 
-    http.setTimeout(3000); // 3 seconds timeout
-    http.begin(locationURL);
+    if (!http.begin(SERVER_URL))
+    {
+        Serial.println("Failed to initialise HTTP request");
+        return;
+    }
+
+    // Limit how long the request waits for a response
+    http.setTimeout(3000);
 
     http.addHeader(
         "Content-Type",
         "application/x-www-form-urlencoded");
 
-    String postData = "zone=" + String(zone);
+    String requestBody = "zone=" + String(zone);
 
-    int responseCode = http.POST(postData);
+    int responseCode = http.POST(requestBody);
 
-    Serial.printf(
-        "Location POST response: %d\n", responseCode);
-
-    bool success = responseCode == 200;
-
-    if (!success)
+    if (responseCode == 200)
     {
-        Serial.println("Location update failed");
+        lastSentZone = zone;
+
+        Serial.print("Zone sent successfully: ");
+        Serial.println(zone);
+    }
+    else
+    {
+        Serial.print("HTTP request failed: ");
+        Serial.println(responseCode);
     }
 
     http.end();
-    return success;
 }
 
-bool sendRSSIToServer(RSSIFingerprint &fingerprint, int zone)
+const unsigned long SAMPLE_WINDOW_MS = 10000;
+
+long rssiSum[6] = {0};
+int sampleCount[6] = {0};
+
+unsigned long windowStart = 0;
+
+// Runs whenever a Bluetooth advertisement arrives
+void advertisementCallback(BLEAdvertisement *adv)
 {
-    if (zone < 1 || zone > 3) {
-        Serial.println("Invalid calibration zone");
-        return false;
-    }
 
-    if(!connectToServer()) {
-        Serial.println("Cannot send RSSI: server unavailabe");
-        return false;
-    }
-
-    HTTPClient http;
-    http.setTimeout(3000);
-    http.begin(rssiURL);
-
-    http.addHeader(
-        "Content-Type", "application/x-www-form-urlencoded");
-    
-    String postData = "zone=" + String(zone);
-
-    for(int i = 0; i < NUM_ACCESS_POINTS; i++) {
-        postData += "&ap" + String(i+1);
-        postData += "=" + String(fingerprint.rssi[i]);
-    }
-
-    int responseCode = http.POST(postData);
-
-    Serial.printf("RSSI POST response: %d\n", responseCode);
-
-    bool success = responseCode == 200;
-
-    http.end();
-
-    return success;
-}
-
-// display settings
-#define SCREEN_WIDTH 128
-#define SCREEN_HEIGHT 64
-#define OLED_RESET -1
-#define SCREEN_ADDRESS 0x3C
-
-Adafruit_SSD1306 display(
-    SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
-
-// Convert a Wi-Fi access point's MAC address to text
-const char *macToString(uint8_t mac[6])
-{
-    static char s[20];
-
-    sprintf(s, "%02X:%02X:%02X:%02X:%02X:%02X",
-            mac[0], mac[1], mac[2],
-            mac[3], mac[4], mac[5]);
-
-    return s;
-}
-
-// BSSIDs of the six lab access points
-const char *targetBSSIDs[NUM_ACCESS_POINTS] = {
-    "E4:8D:8C:C2:14:87", // SATB074_1
-    "D4:CA:6D:C6:B3:D2", // SATB074_2
-    "4C:5E:0C:1B:19:FD", // SATB074_3
-    "4C:5E:0C:B5:3D:BF", // SATB074_4
-    "4C:5E:0C:1B:19:D3", // SATB074_5
-    "E4:8D:8C:B9:E4:F6"  // SATB074_6
-};
-
-// convert encryption type into text
-const char *encToString(uint8_t enc)
-{
-    switch (enc)
+    if (!adv->isIBeacon())
     {
-    case ENC_TYPE_NONE:
-        return "NONE";
-    case ENC_TYPE_TKIP:
-        return "WPA";
-    case ENC_TYPE_CCMP:
-        return "WPA2";
-    case ENC_TYPE_AUTO:
-        return "AUTO";
-    default:
-        return "UNKN";
-    }
-}
-
-bool collectFingerprint(RSSIFingerprint &fingerprint, int networkCount)
-{
-    bool found[NUM_ACCESS_POINTS] = {false};
-
-    // default value for access points not detected
-    for (int i = 0; i < NUM_ACCESS_POINTS; i++)
-    {
-        fingerprint.rssi[i] = -100;
+        return;
     }
 
-    // examine every detected network
-    for (int i = 0; i < networkCount; i++)
+    String uuid = adv->getIBeaconUUID()->getUuidString();
+
+    for (int i = 0; i < 6; i++)
     {
-        uint8_t bssid[6];
-        WiFi.BSSID(i, bssid);
 
-        String scannedBSSID = macToString(bssid);
-
-        for (int j = 0; j < NUM_ACCESS_POINTS; j++)
+        if (uuid.equalsIgnoreCase(beaconUUIDs[i]))
         {
-            if (targetBSSIDs[j][0] != '\0' &&
-                scannedBSSID.equalsIgnoreCase(targetBSSIDs[j]))
-            {
-                int r = WiFi.RSSI(i);
-                if (r <= -20)              // ignore bogus readings like 0 dBm
-                {
+            rssiSum[i] += adv->getRssi();
+            sampleCount[i]++;
+            break;
+        }
+    }
+}
 
-                    fingerprint.rssi[j] = r;
-                    found[j] = true;
-                }
-                break;
-            }
+int classifyZone(const float currentRSSI[6])
+{
+    float smallestDistance = 1000000.0f;
+    int predictedZone = 0;
+
+    for (int zone = 0; zone < 3; zone++)
+    {
+        float distance = 0;
+
+        for (int beacon = 0; beacon < 6; beacon++)
+        {
+            distance += fabsf(
+                currentRSSI[beacon] -
+                zoneFingerprints[zone][beacon]);
+        }
+
+        if (distance < smallestDistance)
+        {
+            smallestDistance = distance;
+            predictedZone = zone + 1;
         }
     }
 
-    // check whether all six access points were detected
-    for (int i = 0; i < NUM_ACCESS_POINTS; i++)
-    {
-        if (!found[i])
-        {
-            return false;
-        }
-    }
-
-    return true;
+    return predictedZone;
 }
 
-// Number of consecutive complete scans used for smoothing
-constexpr int WINDOW_SIZE = 5;
-
-RSSIFingerprint recentReadings[WINDOW_SIZE];
-int readingsStored = 0;
-int nextReadingIndex = 0;
-
-// Store a complete RSSI fingerprint
-void addReading(const RSSIFingerprint &reading)
+void connectWiFi()
 {
-    recentReadings[nextReadingIndex] = reading;
+    Serial.println("Connecting to Team_1...");
 
-    nextReadingIndex = (nextReadingIndex + 1) % WINDOW_SIZE;
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-    if (readingsStored < WINDOW_SIZE)
+    unsigned long startTime = millis();
+
+    while (WiFi.status() != WL_CONNECTED &&
+           millis() - startTime < 10000)
     {
-        readingsStored++;
+        delay(100);
+    }
+
+    if (WiFi.status() == WL_CONNECTED)
+    {
+        Serial.println("Wi-Fi connected!");
+        Serial.print("IP address: ");
+        Serial.println(WiFi.localIP());
+    }
+    else
+    {
+        Serial.println("Wi-Fi connection failed.");
     }
 }
 
-// Calculate the median RSSI for each access point
-RSSIFingerprint calculateMedianFingerprint()
+
+void maintainWiFi()
 {
-    RSSIFingerprint medianFingerprint;
+    bool connected = WiFi.status() == WL_CONNECTED;
 
-    for (int ap = 0; ap < NUM_ACCESS_POINTS; ap++)
+    if (connected)
     {
-        int values[WINDOW_SIZE];
-
-        for (int i = 0; i < WINDOW_SIZE; i++)
+        if (!wasWiFiConnected)
         {
-            values[i] = recentReadings[i].rssi[ap];
-        }
+            Serial.println("Wi-Fi connection established");
+            Serial.print("IP address: ");
+            Serial.println(WiFi.localIP());
 
-        // Sort the five values from smallest to largest
-        for (int i = 0; i < WINDOW_SIZE - 1; i++)
-        {
-            for (int j = i + 1; j < WINDOW_SIZE; j++)
-            {
-                if (values[j] < values[i])
-                {
-                    int temp = values[i];
-                    values[i] = values[j];
-                    values[j] = temp;
-                }
-            }
+            // Resend the confirmed location after reconnecting
+            lastSentZone = 0;
         }
 
-        // Middle value is the median
-        medianFingerprint.rssi[ap] = values[WINDOW_SIZE / 2];
+        wasWiFiConnected = true;
+        return;
     }
 
-    return medianFingerprint;
-}
-
-void testZoneClassifier()
-{
-    // test the zone classifier with example readings
-    RSSIFingerprint testReadings[3] = {
-        {{-45, -70, -85, -80, -65, -75}},
-        {{-65, -48, -68, -65, -50, -70}},
-        {{-82, -67, -43, -55, -75, -48}}};
-
-    for (int i = 0; i < 3; i++)
+    if (wasWiFiConnected)
     {
-        int predictedZone = classifyZone(testReadings[i]);
-
-        // send calculated zone to server
-        //sendZoneToServer(predictedZone);
-
-        Serial.printf(
-            "Expected zone: %d | Predicted Zone: %d\n",
-            i + 1, predictedZone);
+        Serial.println("Wi-Fi connection lost");
     }
-}
 
-// csv will record timestamp, six rssi readings and whether all access points were dtetcted
-void logFingerprintCSV(
-    const RSSIFingerprint &fingerprint,
-    bool complete)
-{
-    Serial.print("CSV,");
-    Serial.print(millis()); // in milliseconds
+    wasWiFiConnected = false;
 
-    for (int i = 0; i < NUM_ACCESS_POINTS; i++)
+    if (millis() - lastWiFiAttempt >= WIFI_RETRY_MS)
     {
-        Serial.print(",");
-        Serial.print(fingerprint.rssi[i]);
+        lastWiFiAttempt = millis();
+
+        Serial.println("Attempting Wi-Fi reconnection...");
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    }
+}
+
+/*void sendHeartbeat()
+{
+    if (WiFi.status() != WL_CONNECTED)
+    {
+        return;
     }
 
-    Serial.print(",");
-    Serial.println(complete ? "COMPLETE" : "INCOMPLETE");
-}
+    WiFiClient client;
+
+    if (!client.connect("192.168.4.169", 80))
+    {
+        Serial.println("Heartbeat connection failed");
+        return;
+    }
+
+    client.print(
+        "POST /heartbeat HTTP/1.1\r\n"
+        "Host: 192.168.4.169\r\n"
+        "Content-Length: 0\r\n"
+        "Connection: close\r\n"
+        "\r\n");
+
+    client.stop();
+
+    Serial.println("Heartbeat sent");
+}*/
 
 void setup()
 {
     Serial.begin(115200);
     delay(2000);
 
-    testZoneClassifier(); // simulated test runs once at the start now
+    connectWiFi();
 
-    /*
-    // test the zone classifier with example readings
-    RSSIFingerprint testReading = {-63, -50, -70};
+    Serial.println("Starting six-beacon RSSI collector...");
+    Serial.println("CSV,B1,B2,B3,B4,B5,B6");
 
-    int testZone = classifyZone(testReading);
+    BTstack.setup();
+    BTstack.setBLEAdvertisementCallback(advertisementCallback);
+    BTstack.bleStartScanning();
 
-    Serial.print("Test zone: ");
-    Serial.println(testZone);
-    */
-
-    Wire.begin();
-
-    if (!display.begin(
-            SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS))
-    {
-        Serial.println("OLED initialisation failed");
-        while (true)
-        {
-            delay(1000);
-        }
-    }
-
-    display.clearDisplay();
-    display.setTextSize(1);
-    display.setTextColor(SSD1306_WHITE);
-    display.setTextWrap(false);
-    display.setCursor(0, 0);
-    display.println("S.3 Localisation");
-    display.println("WiFi RSSI Scanner");
-    display.display();
-
-    WiFi.mode(WIFI_STA);
-
-
-    //connectToServer();
-    /*if (connectToServer())
-    {
-        sendZoneToServer(2);
-    }*/
-
-    Serial.println("S.3 WIFI RSSI Scanner started");
-    delay(1000);
+    windowStart = millis();
 }
 
 void loop()
 {
-    /*static unsigned long lastSendAttempt = 0;
+    BTstack.loop();
+    maintainWiFi();
 
-    if (millis() - lastSendAttempt >= 10000)
+    // Simulate movement when testing outside the lab
+    if (TEST_MODE &&
+        millis() - lastTestChange >= TEST_INTERVAL)
     {
-        lastSendAttempt = millis();
-        sendZoneToServer(2);
-    }*/
+        lastTestChange = millis();
 
-    /*
-    // test the zone classifier with example readings
-    RSSIFingerprint testReadings[3] = {
-        {{-45, -70, -85, -80, -65, -75}},
-        {{-65, -48, -68, -65, -50, -70}},
-        {{-82, -67, -43, -55, -75, -48}}
-    };
+        confirmedZone++;
 
-    for (int i = 0; i < 3; i++)
-    {
-        int predictedZone = classifyZone(testReadings[i]);
-
-        Serial.print("Expected zone: ");
-        Serial.print(i + 1);
-        Serial.print(" | Predicted zone: ");
-        Serial.print(predictedZone);
-        Serial.print("\n");
-    }*/
-
-    Serial.printf("Beginning scan at %lu\n", millis());
-
-    int cnt = WiFi.scanNetworks();
-
-    display.clearDisplay();
-    display.setCursor(0, 0);
-    display.println("S.3 WiFi Scanner");
-    display.println("-----------------");
-
-    if (cnt < 0)
-    {
-        Serial.println("WiFi scan failed");
-        display.println("Scan failed");
-    }
-
-    else if (cnt == 0)
-    {
-        Serial.println("No networks found");
-        display.println("No networks found");
-    }
-    else
-    {
-        Serial.printf("Found %d networks\n\n", cnt);
-
-        Serial.printf("%32s %5s %17s %2s %4s\n",
-                      "SSID", "ENC", "BSSID", "CH", "RSSI");
-        display.print("Networks: ");
-        display.println(cnt);
-        display.println();
-
-        for (int i = 0; i < cnt; i++)
+        if (confirmedZone > 3)
         {
-            uint8_t bssid[6];
-            WiFi.BSSID(i, bssid);
-
-            Serial.printf("%32s %5s %17s %2d %4ld\n",
-                          WiFi.SSID(i),
-                          encToString(WiFi.encryptionType(i)),
-                          macToString(bssid),
-                          WiFi.channel(i),
-                          (long)WiFi.RSSI(i));
-
-            // show a small sample of access points on the OlED
-            if (i < 3)
-            {
-                String networkName = WiFi.SSID(i);
-
-                if (networkName.length() > 12)
-                {
-                    networkName = networkName.substring(0, 12);
-                }
-
-                display.print(networkName + " " + String(WiFi.RSSI(i)) + "\n");
-            }
-        }
-    }
-
-    display.display();
-
-    Serial.println("\n--- Sleeping ---\n");
-
-    if (cnt > 0)
-    {
-        RSSIFingerprint liveReading;
-
-        bool complete = collectFingerprint(liveReading, cnt);
-        logFingerprintCSV(liveReading, complete);
-
-        Serial.println(" --- Target WAP Readings ---");
-
-        for (int i = 0; i < NUM_ACCESS_POINTS; i++)
-        {
-            Serial.printf(
-                "AP%d: %d dBm\n",
-                i + 1,
-                liveReading.rssi[i]);
+            confirmedZone = 1;
         }
 
+        Serial.print("TEST MODE - Zone: ");
+        Serial.println(confirmedZone);
+    }
 
+    /*if (millis() - lastHeartbeatAttempt >= HEARTBEAT_INTERVAL)
+    {
+        lastHeartbeatAttempt = millis();
+        sendHeartbeat();
+    }*/
 
-        /*if (complete)
+    if (!TEST_MODE && millis() - windowStart >= SAMPLE_WINDOW_MS)
+    {
+        Serial.print("Wi-Fi status: ");
+
+        if (WiFi.status() == WL_CONNECTED)
         {
-            int predictedZone = classifyZone(liveReading);
-
-            //predictedZone = 3;
-
-            Serial.printf("Predicted Zone: %d\n", predictedZone);
-
-            bool sent = sendZoneToServer(predictedZone);
-
-            if (sent)
-            {
-                Serial.println("Zone successfully sent to server");
-            }
-            else
-            {
-                Serial.println("Failed to send zone to server");
-            }
+            Serial.println("CONNECTED");
         }
         else
         {
-            Serial.println("Fingerprint incomplete - classification skipped");
-        }*/
+            Serial.println("DISCONNECTED");
+        }
 
-        if(complete) {
-            if (calibrationMode) {
-                // count only scans successfully saved by the server
-                static int savedScans = 0;
-                const int targetScans = 20;
+        float currentRSSI[6];
+        bool complete = true;
 
-                if (savedScans < targetScans) {
-                    bool sent = sendRSSIToServer(liveReading, calibrationZone);
+        Serial.print("CSV");
 
-                    if (sent) {
-                        savedScans++;
+        for (int i = 0; i < 6; i++)
+        {
+            Serial.print(",");
 
-                        Serial.printf("Calibration scan %d/%d sent to server\n", savedScans, targetScans);
-                    }
-                }
-                else {
-                    Serial.println("Calibration complete");
-                }
+            if (sampleCount[i] > 0)
+            {
+                currentRSSI[i] =
+                    (float)rssiSum[i] / sampleCount[i];
+
+                Serial.print(currentRSSI[i], 1);
             }
             else
             {
-                // Compare the original classifier against the smoothed version
-                // Estimate position from the current RSSI scan
-                LocationEstimate rawLocation = estimateLocation(liveReading);
-
-                addReading(liveReading);
-
-                Serial.printf(
-                    "Raw estimated position: X=%d cm, Y=%d cm\n",
-                    rawLocation.x,
-                    rawLocation.y
-                );
-
-                Serial.printf(
-                    "Raw predicted zone: %d\n",
-                    rawLocation.zone
-                );
-
-                if (readingsStored == WINDOW_SIZE)
-                {
-                    RSSIFingerprint smoothedReading =
-                        calculateMedianFingerprint();
-
-                    // Estimate position using the median of five scans
-                    LocationEstimate smoothedLocation =
-                        estimateLocation(smoothedReading);
-
-                    Serial.printf(
-                        "Smoothed estimated position: X=%d cm, Y=%d cm\n",
-                        smoothedLocation.x,
-                        smoothedLocation.y
-                    );
-
-                    Serial.printf(
-                        "Smoothed predicted zone: %d\n",
-                        smoothedLocation.zone
-                    );
-                }
-                else
-                {
-                    Serial.printf(
-                        "Collecting scans for smoothing: %d/%d\n",
-                        readingsStored,
-                        WINDOW_SIZE
-                    );
-                }
-
-                // Keep server communication disabled during testing
-                //sendZoneToServer(predictedZone);
-
-                // Send the smoothed KNN zone to the server Pico
-                int predictedZone = smoothedLocation.zone;
-
-                if (predictedZone >= 1 && predictedZone <= 3) {
-                    bool sent = sendZoneToServer(predictedZone);
-
-                    if (sent) {
-                        Serial.printf(
-                            "Zone %d successfully sent to server\n",
-                            predictedZone
-                        );
-                    } else {
-                        Serial.println("Failed to send zone to server");
-                    }
-                }
+                currentRSSI[i] = 0;
+                complete = false;
+                Serial.print("NA");
             }
-        }
-        else {
-            Serial.println("Fingerprint incomplete - classification skipped");
+
+            rssiSum[i] = 0;
+            sampleCount[i] = 0;
         }
 
+        Serial.println();
+
+        if (complete)
+        {
+            int zone = classifyZone(currentRSSI);
+
+            Serial.print("Predicted Zone: ");
+            Serial.println(zone);
+
+            // Track consecutive predictions
+            if (zone == candidateZone)
+            {
+                consecutiveCount++;
+            }
+            else
+            {
+                candidateZone = zone;
+                consecutiveCount = 1;
+            }
+
+            
+            // Confirm the location after consecutive matching predictions
+            if (consecutiveCount >= REQUIRED_CONSECUTIVE &&
+                zone != confirmedZone)
+            {
+                confirmedZone = zone;
+
+                Serial.print("Stable zone confirmed: ");
+                Serial.println(confirmedZone);
+            }
+
+        }
+         else
+        {
+            Serial.println(
+                "Classification skipped: missing beacon readings");
+
+            // Require consecutive complete predictions
+            candidateZone = 0;
+            consecutiveCount = 0;
+        }
+
+        windowStart = millis();
     }
 
-    WiFi.scanDelete();
-    delay(2000);
+    // Send any confirmed location that has not reached the server
+    if (confirmedZone != 0 &&
+        confirmedZone != lastSentZone &&
+        WiFi.status() == WL_CONNECTED &&
+        millis() - lastSendAttempt >= SEND_RETRY_MS)
+    {
+        lastSendAttempt = millis();
+
+        sendZoneToServer(confirmedZone);
+    }
 }
