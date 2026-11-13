@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local SQLite database files
+backend/movements.db
+backend/movements.db-shm
+backend/movements.db-wal
+backend/movements-backup.db
