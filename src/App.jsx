@@ -12,8 +12,7 @@ function App() {
         <nav>
           <NavLink to="/">Home</NavLink>
           <NavLink to="/sensors">Sensor Data Chart</NavLink>
-          <NavLink to="/movement">Movement</NavLink>
-          <NavLink to="/localisation">Live Location</NavLink>
+          <NavLink to="/localisation">Location</NavLink>
         </nav>
       </header>
 

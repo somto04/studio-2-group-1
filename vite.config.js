@@ -14,6 +14,11 @@ export default defineConfig({
       '/location': {
         target: 'http://192.168.4.169',
         changeOrigin: true
+      },
+
+      '/api': {
+        target: 'http://localhost:3001',
+        changeOrigin: true
       }
     }
   }

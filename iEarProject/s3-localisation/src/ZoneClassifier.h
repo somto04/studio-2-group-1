@@ -3,18 +3,37 @@
 
 constexpr int NUM_ACCESS_POINTS = 6;
 
-// holds the structural strengths from three access points
+// Six RSSI measurements, one from each access point
 struct RSSIFingerprint {
     int rssi[NUM_ACCESS_POINTS];
 };
 
-// work out how different two readings are
-int calculateDistance(
-    RSSIFingerprint reading,
-    RSSIFingerprint reference
+// A known measurement location in the lab
+struct ReferenceFingerprint {
+    RSSIFingerprint fingerprint;
+    int x;
+    int y;
+};
+
+// Estimated position and corresponding zone
+struct LocationEstimate {
+    int x;
+    int y;
+    int zone;
+};
+
+// Calculate squared Euclidean distance
+long calculateDistance(
+    const RSSIFingerprint &a,
+    const RSSIFingerprint &b
 );
 
-// find which zone the readings are closest to
+// Estimate position using KNN
+LocationEstimate estimateLocation(
+    const RSSIFingerprint &reading
+);
+
+// Retain compatibility with existing main.cpp
 int classifyZone(RSSIFingerprint reading);
 
 #endif
