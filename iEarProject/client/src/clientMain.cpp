@@ -84,7 +84,7 @@ unsigned short rgbc[4];
 bool objectAccessed;
 
 String SensorNumber = "1";                //enables you to identify devices uniquely
-int ZoneNumber;
+int ZoneNumber = 1;
 
 unsigned long int lastPush = 0;
 
@@ -109,7 +109,7 @@ sfe_lsm_data_t gyroData;
 void initializeSensor();
 // void connectToServer();
 void readSensorMeasurement();     
-void structureSensorData();
+void structureData();
 // void sendHTTPSensorData();
 void readLightMeasurements();
 void readClimateValues();
@@ -124,7 +124,6 @@ void syncClock();
 String getTimeString();
 void setupWifi();
 void reconnectMQTT();
-float foo(); //GET RID OF THIS
 void sendDataToServer();
 
 void setup() {
@@ -153,6 +152,12 @@ void setup() {
     syncClock();
 
     client.setServer(mqttServer, mqttPort);
+    
+    resetDisplay(0);
+    readClimateValues();
+    getSoundSample();
+    readLightMeasurements();
+    delay(2000);
 }
 
 void loop() {
@@ -161,7 +166,7 @@ void loop() {
     getSoundSample();
     readLightMeasurements();
 
-    structureSensorData();
+    structureData();
     // sendHTTPSensorData();
     
     display3DGyroValues(); 
@@ -539,13 +544,16 @@ String getTimeString() {
 //   client.stop();                             //stop client
 // }
 
-void structureSensorData() {
+void structureData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
   sensorData += "&soundLevel=" + String(sound);
+  sensorData = "?zone=" + String(ZoneNumber);
+  sensorData += "&temperatureC=" + String(temp);
+  sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
-  sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
+  sensorData += "&objectAccessed=" + String(objectAccessed);
 
   Serial.println("...Information to be posted: "+sensorData);
 }
@@ -603,10 +611,6 @@ void reconnectMQTT() {
             delay(5000);
         }
     }
-}
-
-float foo() {
-    return 24.50;
 }
 
 void sendDataToServer() {
