@@ -1,5 +1,5 @@
-
-import { useState } from 'react';
+﻿
+import { useEffect, useState } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -13,7 +13,7 @@ import {
 
 import { Line } from 'react-chartjs-2';
 import Slider from '@mui/material/Slider';
-import { callback } from 'chart.js/helpers';
+import { supabase } from './supabaseClient.js';
 
 ChartJS.register(
   CategoryScale,
@@ -24,49 +24,6 @@ ChartJS.register(
   Tooltip,
   Legend
 );
-
-// Temporary sample data — we can connect your backend later
-const readings1 = [
-  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-09T12:40:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-09T13:30:00Z', temperature: 21, noise: 38, light: 200 },
-  { time: '2026-11-09T13:40:00Z', temperature: 21, noise: 38, light: 200 },
-];
-
-const readings2 = [
-  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-09T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-09T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-09T19:40:00Z', temperature: 21, noise: 38, light: 200 },
-];
-
-const readings3 = [
-  { time: '2026-11-08T01:40:00Z', temperature: 23, noise: 52, light: 600 },
-  { time: '2026-11-08T07:40:00Z', temperature: 24, noise: 41, light: 420 },
-  { time: '2026-11-08T13:40:00Z', temperature: 22, noise: 30, light: 350 },
-  { time: '2026-11-08T17:40:00Z', temperature: 22, noise: 60, light: 500 },
-  { time: '2026-11-08T18:40:00Z', temperature: 23, noise: 48, light: 720 },
-  { time: '2026-11-08T19:10:00Z', temperature: 24, noise: 62, light: 800 },
-  { time: '2026-11-08T19:30:00Z', temperature: 23, noise: 56, light: 750 },
-  { time: '2026-11-08T19:35:00Z', temperature: 22, noise: 47, light: 300 },
-  { time: '2026-11-08T19:39:00Z', temperature: 21, noise: 36, light: 100 },
-  { time: '2026-11-08T19:40:00Z', temperature: 21, noise: 38, light: 200 },
-];
 
 const hourlyHistoryReadings1 = [
   { time: '2026-11-09T09:00:00Z', temperature: 25, noise: 38, light: 250 },
@@ -133,14 +90,103 @@ function withinSelectedMinutes(t, selectedMinutes) {
 
 function Sensors() {
   const [readings, setReadings] = useState([]);
-  const [hourlyReadings, setHourlyReadings] = useState([]);
   const [liveReading, setLiveReading] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
   );
+
+  useEffect(() => {
+    async function fetchReadings() {
+      const { data, error: queryError } = await supabase
+        .from('ClimateData')
+        .select(`
+          temperatureC,
+          soundLevel,
+          lightR,
+          lightG,
+          lightB,
+          lightC,
+          objectAccessed,
+          ids (
+            timestamp,
+            sensorZone
+          )
+        `)
+        .order('timestamp', {
+          referencedTable: 'ids',
+          ascending: true,
+        });
+
+      if (queryError) {
+        setError(queryError.message);
+      } else {
+        setReadings(data ?? []);
+      }
+
+      setLoading(false);
+    }
+
+    fetchReadings();
+  }, []);
+
   const rangeIndex = timeRanges.findIndex(
     (range) => range.minutes === selectedMinutes
   );
+  const readingsByZone = [1, 2, 3].map((zone) =>
+    readings
+      .filter((reading) => {
+        const sensorZone = String(reading.ids?.sensorZone ?? '').replace(
+          /^Zone\s*/i,
+          ''
+        );
+        return sensorZone === String(zone);
+      })
+      .map((reading) => ({
+        time: reading.ids?.timestamp,
+        temperature: reading.temperatureC,
+        noise: reading.soundLevel,
+        light: reading.lightC,
+      }))
+      .filter((reading) => reading.time)
+      .sort((a, b) => new Date(a.time) - new Date(b.time))
+  );
+
+  const hourlyReadingsByZone = readingsByZone.map((zoneReadings) => {
+    const buckets = new Map();
+
+    zoneReadings.forEach((reading) => {
+      const hour = new Date(reading.time);
+      hour.setMinutes(0, 0, 0);
+      const key = hour.toISOString();
+
+      if (!buckets.has(key)) {
+        buckets.set(key, {
+          time: key,
+          temperature: 0,
+          noise: 0,
+          light: 0,
+          count: 0,
+        });
+      }
+
+      const bucket = buckets.get(key);
+      bucket.temperature += Number(reading.temperature) || 0;
+      bucket.noise += Number(reading.noise) || 0;
+      bucket.light += Number(reading.light) || 0
+      bucket.count += 1;
+    });
+
+    return Array.from(buckets.values()).map((bucket) => ({
+      time: bucket.time,
+      temperature: bucket.temperature / bucket.count,
+      noise: bucket.noise / bucket.count,
+      light: bucket.light / bucket.count,
+
+
+    }));
+  });
 
   const data = (zoneReadings) => {
     const filtered = zoneReadings.filter((reading) =>
@@ -348,20 +394,22 @@ const options = (zone) => ({
     <main className="page">
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
+      {loading && <p>Loading readingsâ€¦</p>}
+      {error && <p role="alert">Could not load readings: {error}</p>}
 
       <div className = "dashboard-card">
         <h3>Hourly Readings</h3>
         <section id = "hourly-history-readings-container" className="card-container">
           <div className="chart-container" id = "zone1-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings1)} options={HourlyOptions(1)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[0])} options={HourlyOptions(1)} />
           </div>
 
           <div className="chart-container" id = "zone2-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings2)} options={HourlyOptions(2)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[1])} options={HourlyOptions(2)} />
           </div>
 
           <div className="chart-container" id = "zone3-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings3)} options={HourlyOptions(3)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[2])} options={HourlyOptions(3)} />
           </div>
         </section>
       </div>
@@ -370,15 +418,15 @@ const options = (zone) => ({
         <h3>Past Readings</h3>
         <section id = "past-readings-container" className="card-container">
           <div className="chart-container" id = "zone1-past-readings">
-            <Line data={data(readings1)} options={options(1)} />
+            <Line data={data(readingsByZone[0])} options={options(1)} />
           </div>
 
           <div className="chart-container" id = "zone2-past-readings">
-            <Line data={data(readings2)} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
+            <Line data={data(readingsByZone[1])} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
           </div>
 
           <div className="chart-container" id = "zone3-past-readings">
-            <Line data={data(readings3)} options={options(3)} />
+            <Line data={data(readingsByZone[2])} options={options(3)} />
           </div>
 
           <Slider
