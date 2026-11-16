@@ -207,61 +207,108 @@ void sendToDB(String message) {
     secureClient.setInsecure();
     secureClient.setBufferSizes(2048, 1024);
 
-    HTTPClient https;
-    String url = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
-    Serial.println("Connecting to supabase API");
+    JsonDocument doc;
+    String zone;
+    int queryStart = message.indexOf('?');
+    String parameters = queryStart >= 0 ? message.substring(queryStart + 1) : message;
+    int pairStart = 0;
+    while (pairStart < parameters.length()) {
+        int pairEnd = parameters.indexOf('&', pairStart);
+        if (pairEnd < 0) pairEnd = parameters.length();
 
-    if (https.begin(secureClient, url)) {
+        String pair = parameters.substring(pairStart, pairEnd);
+        int equals = pair.indexOf('=');
+        if (equals > 0) {
+            String key = pair.substring(0, equals);
+            String value = pair.substring(equals + 1);
+            if (key == "light") {
+                int valueStart = 0;
+                const char* lightKeys[] = {"lightR", "lightG", "lightB", "lightC"};
+                for (int i = 0; i < 4; i++) {
+                    int valueEnd = value.indexOf(',', valueStart);
+                    if (valueEnd < 0) valueEnd = value.length();
+                    String lightValue = value.substring(valueStart, valueEnd);
+                    if (lightValue.length() > 0) {
+                        doc[lightKeys[i]] = lightValue;
+                    }
+                    valueStart = valueEnd + 1;
+                }
+            } else if (key == "zone") {
+                zone = value;
+            } else if (value.length() > 0) {
+                doc[key.c_str()] = value;
+            }
+        }
+        pairStart = pairEnd + 1;
+    }
+
+    HTTPClient https;
+    String idsUrl = "https://" + String(supabaseHost) + "/rest/v1/ids";
+    bool generatedIdReceived = false;
+    JsonDocument zoneDoc;
+    zone.trim();
+    bool validZone = zone.length() > 0;
+    for (unsigned int i = 0; i < zone.length(); i++) {
+        if (!isDigit(zone[i])) {
+            validZone = false;
+            break;
+        }
+    }
+    if (validZone) {
+        zoneDoc["sensorZone"] = zone.toInt();
+    }
+    String zonePayload;
+    serializeJson(zoneDoc, zonePayload);
+
+    if (!validZone) {
+        Serial.println("Skipping IDs table insert: zone must be a non-empty integer; received '" + zone + "'");
+    } else if (https.begin(secureClient, idsUrl)) {
+        Serial.println("IDs table request: " + zonePayload);
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Prefer", "return=representation");
+        int respCode = https.POST(zonePayload);
+        if (respCode > 0) {
+            String response = https.getString();
+            JsonDocument responseDoc;
+            if (deserializeJson(responseDoc, response) == DeserializationError::Ok &&
+                responseDoc.is<JsonArray>() && responseDoc.size() > 0 &&
+                !responseDoc[0]["id"].isNull()) {
+                doc["id"] = responseDoc[0]["id"];
+                generatedIdReceived = true;
+            }
+            Serial.println("IDs table response: " + response);
+        } else {
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+        https.end();
+    } else {
+        Serial.println("Could not initialize IDs table request");
+    }
+
+    if (!generatedIdReceived) {
+        Serial.println("Skipping ClimateData insert: no generated ID was returned from the IDs table");
+        return;
+    }
+
+    String json_payload;
+    serializeJson(doc, json_payload);
+    String climateUrl = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
+    if (https.begin(secureClient, climateUrl)) {
         https.addHeader("Authorization", "Bearer " + String(supabaseKey));
         https.addHeader("apikey", String(supabaseKey));
         https.addHeader("Content-Type", "application/json");
         https.addHeader("Connection", "close");
-        Serial.println("Connected");
-        JsonDocument doc;
-
-        int queryStart = message.indexOf('?');
-        String parameters = queryStart >= 0 ? message.substring(queryStart + 1) : message;
-        int pairStart = 0;
-        while (pairStart < parameters.length()) {
-            int pairEnd = parameters.indexOf('&', pairStart);
-            if (pairEnd < 0) pairEnd = parameters.length();
-
-            String pair = parameters.substring(pairStart, pairEnd);
-            int equals = pair.indexOf('=');
-            if (equals > 0) {
-                String key = pair.substring(0, equals);
-                String value = pair.substring(equals + 1);
-                if (key == "light") {
-                    int valueStart = 0;
-                    const char* lightKeys[] = {"lightR", "lightG", "lightB", "lightC"};
-                    for (int i = 0; i < 4; i++) {
-                        int valueEnd = value.indexOf(',', valueStart);
-                        if (valueEnd < 0) valueEnd = value.length();
-                        doc[lightKeys[i]] = value.substring(valueStart, valueEnd);
-                        valueStart = valueEnd + 1;
-                    }
-                } else {
-                    doc[key.c_str()] = value;
-                }
-            }
-            pairStart = pairEnd + 1;
-        }
-
-        String json_payload;
-        serializeJson(doc, json_payload);
-
         int respCode = https.POST(json_payload);
 
         if (respCode > 0) {
             Serial.print("HTTP Code: ");
             Serial.println(respCode);
-            String response = https.getString();
-            Serial.println("Supabase body: " + response);
+            Serial.println("Supabase body: " + https.getString());
         } else {
-            Serial.print("BearSSL Handshake Error: ");
             Serial.println(https.errorToString(respCode).c_str());
         }
-
         https.end();
     } else {
         Serial.println("HTTPS initialization structure failed");
