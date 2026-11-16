@@ -103,7 +103,7 @@ sfe_lsm_data_t gyroData;
 void initializeSensor();
 // void connectToServer();
 void readSensorMeasurement();     
-void structureSensorData();
+void structureData();
 // void sendHTTPSensorData();
 void readLightMeasurements();
 void readClimateValues();
@@ -154,7 +154,7 @@ void loop() {
     getSoundSample();
     readLightMeasurements();
 
-    structureSensorData();
+    structureData();
     // sendHTTPSensorData();
     
     display3DGyroValues(); 
