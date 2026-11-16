@@ -1,4 +1,4 @@
-﻿﻿
+﻿
 import { useEffect, useState } from 'react';
 import {
   Chart as ChartJS,
@@ -529,15 +529,15 @@ const options = (zone) => ({
         <h3>Hourly Readings</h3>
         <section id = "hourly-history-readings-container" className="card-container">
           <div className="chart-container" id = "zone1-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings1)} options={HourlyOptions(1)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[0])} options={HourlyOptions(1)} />
           </div>
 
           <div className="chart-container" id = "zone2-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings2)} options={HourlyOptions(2)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[1])} options={HourlyOptions(2)} />
           </div>
 
           <div className="chart-container" id = "zone3-hourly-history">
-            <Line data={hourlyHistoryData(hourlyHistoryReadings3)} options={HourlyOptions(3)} />
+            <Line data={hourlyHistoryData(hourlyReadingsByZone[2])} options={HourlyOptions(3)} />
           </div>
         </section>
       </div>
@@ -546,15 +546,15 @@ const options = (zone) => ({
         <h3>Past Readings</h3>
         <section id = "past-readings-container" className="card-container">
           <div className="chart-container" id = "zone1-past-readings">
-            <Line data={data(readings1)} options={options(1)} />
+            <Line data={data(readingsByZone[0])} options={options(1)} />
           </div>
 
           <div className="chart-container" id = "zone2-past-readings">
-            <Line data={data(readings2)} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
+            <Line data={data(readingsByZone[1])} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
           </div>
 
           <div className="chart-container" id = "zone3-past-readings">
-            <Line data={data(readings3)} options={options(3)} />
+            <Line data={data(readingsByZone[2])} options={options(3)} />
           </div>
 
           <Slider
