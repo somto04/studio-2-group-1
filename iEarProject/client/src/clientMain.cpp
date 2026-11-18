@@ -71,7 +71,8 @@ PubSubClient client(espClient);
 
 String sensorData;                     //variable to hold sensor data for posting
 
-float  temp, sound;
+float  temp, sound, CO2Level;
+// String CO2Level;
 unsigned short rgbc[4];
 bool objectAccessed;
 
@@ -423,6 +424,7 @@ void structureData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
+  sensorData += "&CO2Level=" + String(CO2Level);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
   sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed

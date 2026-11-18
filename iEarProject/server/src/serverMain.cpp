@@ -10,7 +10,6 @@
 #include <lwip/dhcp.h> 
 #include <HTTPClient.h>
 
-//configure parameters for Access Point
 const char* ssid = "phone";
 const char* password = "lelelele";
 
@@ -228,6 +227,7 @@ void sendToDB(String message) {
         https.addHeader("apikey", String(supabaseKey));
         https.addHeader("Content-Type", "application/json");
         https.addHeader("Connection", "close");
+        Serial.println("climateData payload: " + json_payload);
         int respCode = https.POST(json_payload);
 
         if (respCode > 0) {
