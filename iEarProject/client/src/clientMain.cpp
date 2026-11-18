@@ -116,6 +116,7 @@ void reconnectMQTT();
 void sendDataToServer();
 void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bsec);
 void checkBsecStatus(Bsec2 bsec);
+void errLeds(void);
 
 void setup() {
     Serial.begin(115200);
