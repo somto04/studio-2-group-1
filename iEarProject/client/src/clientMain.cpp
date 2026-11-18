@@ -71,8 +71,8 @@ PubSubClient client(espClient);
 
 String sensorData;                     //variable to hold sensor data for posting
 
-float  temp, sound, CO2Level;
-// String CO2Level;
+float  temp, sound;
+String CO2Level;
 unsigned short rgbc[4];
 bool objectAccessed;
 
