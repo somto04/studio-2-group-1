@@ -203,7 +203,7 @@ function Sensors() {
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: filteredReadings.map((reading) => reading.temperature),
+        data: filtered.map((reading) => reading.temperature),
         borderColor: '#b91c1c',
         backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
@@ -213,7 +213,7 @@ function Sensors() {
       },
       {
         label: 'Noise (dB)',
-        data: filteredReadings.map((reading) => reading.noise),
+        data: filtered.map((reading) => reading.noise),
         borderColor: '#1d4ed8',
         backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
@@ -222,7 +222,7 @@ function Sensors() {
       },
       {
         label: 'Light (lux)',
-        data: filteredReadings.map((reading) => reading.light),
+        data: filtered.map((reading) => reading.light),
         borderColor: '#854d0e',
         backgroundColor: '#854d0e',
         yAxisID: 'light',
@@ -401,7 +401,7 @@ const options = (zone) => ({
     },
   });
 
-  return (
+ return (
     <main className="page">
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
@@ -463,10 +463,6 @@ const options = (zone) => ({
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
-        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-          {liveReading && `Zone ${liveZone} live readings: temperature ${liveReading.temperature} degrees Celsius, noise ${liveReading.noise} decibels, light ${liveReading.light} lux.`}
-        </p>
-        {[[1, liveReading1], [2, liveReading2], [3, liveReading3]].map(([zone, value]) => <button key={zone} id={`zone-${zone}-live-values-button`} aria-pressed={liveZone === zone} onClick={() => { setLiveReading(value); setLiveZone(zone); }}>Zone {zone}</button>)}
         <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setLiveReading(latestReadingsByZone[0])}>Zone 1</button>
         <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setLiveReading(latestReadingsByZone[1])}>Zone 2</button>
         <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setLiveReading(latestReadingsByZone[2])}>Zone 3</button>
