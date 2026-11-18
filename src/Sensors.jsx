@@ -204,8 +204,8 @@ function Sensors() {
       {
         label: 'Temperature (°C)',
         data: filtered.map((reading) => reading.temperature),
-        borderColor: '#ef4444',
-        backgroundColor: '#ef4444',
+        borderColor: '#b91c1c',
+        backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
         borderDash: [8, 5],
@@ -214,8 +214,8 @@ function Sensors() {
       {
         label: 'Noise (dB)',
         data: filtered.map((reading) => reading.noise),
-        borderColor: '#3b82f6',
-        backgroundColor: '#3b82f6',
+        borderColor: '#1d4ed8',
+        backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
         pointStyle: 'rect',
@@ -223,8 +223,8 @@ function Sensors() {
       {
         label: 'Light (lux)',
         data: filtered.map((reading) => reading.light),
-        borderColor: 'Violet',
-        backgroundColor: 'Violet',
+        borderColor: '#854d0e',
+        backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
         borderDash: [2, 4],
@@ -399,7 +399,7 @@ const options = (zone) => ({
     },
   });
 
-  return (
+ return (
     <main className="page">
       <h1>Sensor Dashboard</h1>
       <p>Historical temperature, noise and light readings.</p>
