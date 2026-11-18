@@ -61,7 +61,7 @@ const char* password  = "lelelele";
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
 const int mqttPort       = 1883;
-const char* mqttUsername = "styx_2026";
+const char* mqttUsername = "group1SLS";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
 const char* dataFeedPath = "styx_2026/feeds/Data";
@@ -455,9 +455,21 @@ void setupWifi() {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
+    double timeoutStart = millis();
+
     while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
+        if (millis() - timeoutStart < 20000) {
+            delay(500);
+            Serial.print(".");
+        } else {
+            WiFi.disconnect();
+            WiFi.end();
+            Serial.println("\nConnection timeout, retrying in 3 seconds.");
+            delay(3000);
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(ssid, password);
+            timeoutStart = millis();
+        }
     }
 
     while (WiFi.localIP().toString() == "0.0.0.0") {
