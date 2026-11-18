@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <BTstackLib.h>
 #include <WiFi.h>
-#include <HTTPClient.h>
+#include <PubSubClient.h>
 
 // The six iBeacon UUID endings detected in B076
 const char *beaconUUIDs[6] = {
@@ -17,14 +17,30 @@ const float zoneFingerprints[3][6] = {
     {-75.24, -68.34, -72.92, -75.41, -70.44, -73.31},
     {-77.41, -74.93, -64.92, -68.77, -68.46, -77.58}};
 
-const char *WIFI_SSID = "Team_1";
-const char *WIFI_PASSWORD = "123456789";
+// wi-fi configuration
+const char *WIFI_SSID = "tiolu’s iPhone";
+const char *WIFI_PASSWORD = "00000000";
 
-const char *SERVER_URL = "http://192.168.4.169/location";
+// MQTT configuration
+const char *MQTT_SERVER = "io.adafruit.com";
+const int MQTT_PORT = 1883;
 
-//const unsigned long HEARTBEAT_INTERVAL = 10000;
-//unsigned long lastHeartbeatAttempt = 0;
+const char *MQTT_USERNAME = "group1SLS";
+const char *MQTT_KEY = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
+const char *MQTT_CLIENT_ID = "Team1-MobilePico";
+const char *LOCATION_FEED = "group1SLS/feeds/localisation";
+
+// MQTT client
+WiFiClient wifiClient;
+PubSubClient mqttClient(wifiClient);
+
+// MQTT reconnection settings
+unsigned long lastMQTTAttempt = 0;
+const unsigned long MQTT_RETRY_MS = 5000;
+
+// const unsigned long HEARTBEAT_INTERVAL = 10000;
+// unsigned long lastHeartbeatAttempt = 0;
 
 int lastSentZone = 0;
 int confirmedZone = 0;
@@ -48,47 +64,28 @@ const int REQUIRED_CONSECUTIVE = 2;
 unsigned long lastWiFiAttempt = 0;
 const unsigned long WIFI_RETRY_MS = 10000;
 
+// Publish the confirmed zone to Adafruit IO
 void sendZoneToServer(int zone)
 {
-    if (WiFi.status() != WL_CONNECTED)
+    if (!mqttClient.connected())
     {
-        Serial.println("Cannot send zone: Wi-Fi disconnected");
+        Serial.println("Cannot send zone: MQTT disconnected");
         return;
     }
 
-    HTTPClient http;
+    String payload = String(zone);
 
-    if (!http.begin(SERVER_URL))
-    {
-        Serial.println("Failed to initialise HTTP request");
-        return;
-    }
-
-    // Limit how long the request waits for a response
-    http.setTimeout(3000);
-
-    http.addHeader(
-        "Content-Type",
-        "application/x-www-form-urlencoded");
-
-    String requestBody = "zone=" + String(zone);
-
-    int responseCode = http.POST(requestBody);
-
-    if (responseCode == 200)
+    if (mqttClient.publish(LOCATION_FEED, payload.c_str()))
     {
         lastSentZone = zone;
 
-        Serial.print("Zone sent successfully: ");
+        Serial.print("Zone published successfully: ");
         Serial.println(zone);
     }
     else
     {
-        Serial.print("HTTP request failed: ");
-        Serial.println(responseCode);
+        Serial.println("Failed to publish zone");
     }
-
-    http.end();
 }
 
 const unsigned long SAMPLE_WINDOW_MS = 10000;
@@ -149,20 +146,33 @@ int classifyZone(const float currentRSSI[6])
 
 void connectWiFi()
 {
-    Serial.println("Connecting to Team_1...");
+    Serial.println();
+    Serial.print("Connecting to Wi-Fi: ");
+    Serial.println(WIFI_SSID);
 
     WiFi.mode(WIFI_STA);
+    WiFi.disconnect();
+    delay(500);
+
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     unsigned long startTime = millis();
 
     while (WiFi.status() != WL_CONNECTED &&
-           millis() - startTime < 10000)
+           millis() - startTime < 20000)
     {
-        delay(100);
+        delay(500);
+        Serial.print(".");
     }
 
-    if (WiFi.status() == WL_CONNECTED)
+    Serial.println();
+
+    int status = WiFi.status();
+
+    Serial.print("Wi-Fi status code: ");
+    Serial.println(status);
+
+    if (status == WL_CONNECTED)
     {
         Serial.println("Wi-Fi connected!");
         Serial.print("IP address: ");
@@ -171,9 +181,25 @@ void connectWiFi()
     else
     {
         Serial.println("Wi-Fi connection failed.");
+
+        if (status == WL_NO_SSID_AVAIL)
+        {
+            Serial.println("Network not found.");
+        }
+        else if (status == WL_CONNECT_FAILED)
+        {
+            Serial.println("Connection failed. Check hotspot password and settings.");
+        }
+        else if (status == WL_DISCONNECTED)
+        {
+            Serial.println("Wi-Fi disconnected.");
+        }
+        else
+        {
+            Serial.println("Connection unsuccessful; further diagnosis needed.");
+        }
     }
 }
-
 
 void maintainWiFi()
 {
@@ -211,6 +237,49 @@ void maintainWiFi()
     }
 }
 
+// Maintain the connection to the MQTT broker
+void maintainMQTT()
+{
+    // MQTT requires an active Wi-Fi connection
+    if (WiFi.status() != WL_CONNECTED)
+    {
+        return;
+    }
+
+    // Maintain an existing MQTT connection
+    if (mqttClient.connected())
+    {
+        mqttClient.loop();
+        return;
+    }
+
+    // Limit how often reconnection is attempted
+    if (millis() - lastMQTTAttempt < MQTT_RETRY_MS)
+    {
+        return;
+    }
+
+    lastMQTTAttempt = millis();
+
+    Serial.println("Attempting MQTT connection...");
+
+    if (mqttClient.connect(
+            MQTT_CLIENT_ID,
+            MQTT_USERNAME,
+            MQTT_KEY))
+    {
+        Serial.println("MQTT connected!");
+
+        // Resend the latest confirmed zone after reconnecting
+        lastSentZone = 0;
+    }
+    else
+    {
+        Serial.print("MQTT connection failed: ");
+        Serial.println(mqttClient.state());
+    }
+}
+
 /*void sendHeartbeat()
 {
     if (WiFi.status() != WL_CONNECTED)
@@ -245,6 +314,11 @@ void setup()
 
     connectWiFi();
 
+    // Configure the MQTT broker
+    mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
+
+    Serial.println("Starting six-beacon RSSI collector...");
+
     Serial.println("Starting six-beacon RSSI collector...");
     Serial.println("CSV,B1,B2,B3,B4,B5,B6");
 
@@ -259,6 +333,7 @@ void loop()
 {
     BTstack.loop();
     maintainWiFi();
+    maintainMQTT();
 
     // Simulate movement when testing outside the lab
     if (TEST_MODE &&
@@ -343,7 +418,6 @@ void loop()
                 consecutiveCount = 1;
             }
 
-            
             // Confirm the location after consecutive matching predictions
             if (consecutiveCount >= REQUIRED_CONSECUTIVE &&
                 zone != confirmedZone)
@@ -353,9 +427,8 @@ void loop()
                 Serial.print("Stable zone confirmed: ");
                 Serial.println(confirmedZone);
             }
-
         }
-         else
+        else
         {
             Serial.println(
                 "Classification skipped: missing beacon readings");
@@ -371,7 +444,7 @@ void loop()
     // Send any confirmed location that has not reached the server
     if (confirmedZone != 0 &&
         confirmedZone != lastSentZone &&
-        WiFi.status() == WL_CONNECTED &&
+        mqttClient.connected() &&
         millis() - lastSendAttempt >= SEND_RETRY_MS)
     {
         lastSendAttempt = millis();
