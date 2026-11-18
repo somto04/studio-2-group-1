@@ -203,29 +203,32 @@ function Sensors() {
     datasets: [
       {
         label: 'Temperature (°C)',
-        data: filtered.map((reading) => reading.temperature),
-        borderColor: '#ef4444',
-        backgroundColor: '#ef4444',
+        data: filteredReadings.map((reading) => reading.temperature),
+        borderColor: '#b91c1c',
+        backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
-        borderDash: [8, 8], // Dashed line for temperature
+        borderDash: [8, 5],
+        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
-        data: filtered.map((reading) => reading.noise),
-        borderColor: '#3b82f6',
-        backgroundColor: '#3b82f6',
+        data: filteredReadings.map((reading) => reading.noise),
+        borderColor: '#1d4ed8',
+        backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
+        pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
-        data: filtered.map((reading) => reading.light),
-        borderColor: 'Violet',
-        backgroundColor: 'Violet',
+        data: filteredReadings.map((reading) => reading.light),
+        borderColor: '#854d0e',
+        backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
-        borderDash: [4,4], // Dotted line for light
+        borderDash: [2, 4],
+        pointStyle: 'triangle',
       },
     ],
   };
@@ -237,28 +240,31 @@ function Sensors() {
       {
         label: 'Temperature (°C)',
         data: hourlyReadings.map((reading) => reading.temperature),
-        borderColor: '#ef4444',
-        backgroundColor: '#ef4444',
+        borderColor: '#b91c1c',
+        backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
-        borderDash: [8, 8], // Dashed line for temperature
+        borderDash: [8, 5],
+        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
         data: hourlyReadings.map((reading) => reading.noise),
-        borderColor: '#3b82f6',
-        backgroundColor: '#3b82f6',
+        borderColor: '#1d4ed8',
+        backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
+        pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
         data: hourlyReadings.map((reading) => reading.light),
-        borderColor: 'Violet',
-        backgroundColor: 'Violet',
+        borderColor: '#854d0e',
+        backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
-        borderDash: [4,4], // Dotted line for light
+        borderDash: [2, 4],
+        pointStyle: 'triangle',
       },
     ],
   });
@@ -457,6 +463,10 @@ const options = (zone) => ({
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
+        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {liveReading && `Zone ${liveZone} live readings: temperature ${liveReading.temperature} degrees Celsius, noise ${liveReading.noise} decibels, light ${liveReading.light} lux.`}
+        </p>
+        {[[1, liveReading1], [2, liveReading2], [3, liveReading3]].map(([zone, value]) => <button key={zone} id={`zone-${zone}-live-values-button`} aria-pressed={liveZone === zone} onClick={() => { setLiveReading(value); setLiveZone(zone); }}>Zone {zone}</button>)}
         <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setLiveReading(latestReadingsByZone[0])}>Zone 1</button>
         <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setLiveReading(latestReadingsByZone[1])}>Zone 2</button>
         <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setLiveReading(latestReadingsByZone[2])}>Zone 3</button>
