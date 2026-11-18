@@ -14,6 +14,7 @@
 #include <string>
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
+#include <bsec2.h>
 
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
@@ -72,7 +73,8 @@ PubSubClient client(espClient);
 String sensorData;                     //variable to hold sensor data for posting
 
 float  temp, sound;
-String CO2Level;
+String co2Eqv;
+Bsec2 envSensor;
 unsigned short rgbc[4];
 bool objectAccessed;
 
@@ -112,6 +114,8 @@ void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bsec);
+void checkBsecStatus(Bsec2 bsec);
 
 void setup() {
     Serial.begin(115200);
@@ -158,6 +162,8 @@ void loop() {
 }
 
 void initialiseSensors() {
+
+    bsecSensor BSEC_OUTPUT_CO2_EQUIVALENT;
   //start light level measurements
     bh1745nuc.begin(BH1745NUC_DEVICE_ADDRESS_38);
     bh1745nuc.startMeasurement();
@@ -348,6 +354,43 @@ void readClimateValues() {
   }
 }
 
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bsec){
+    if (!outputs.nOutputs){
+        return;
+    }
+    
+    Serial.println("BSEC outputs:\n\tTime stamp = " + String((int) (outputs.output[0].time_stamp / INT64_C(1000000))));
+    for (uint8_t i = 0; i < outputs.nOutputs; i++){
+        const bsecData output  = outputs.output[i];
+        if (output.sensor_id == BSEC_OUTPUT_CO2_EQUIVALENT) {
+            co2Eqv = String(output.signal,1);
+            Serial.println("\tCO2 Equivalent = " + co2Eqv);
+        }
+    }
+}
+
+//checks the BSEC status, prints the respective error code. Halts in case of error
+void checkBsecStatus(Bsec2 bsec){
+    if (bsec.status < BSEC_OK){
+        Serial.println("BSEC error code : " + String(bsec.status));
+        errLeds(); //Halt in case of failure 
+    }
+    else if (bsec.status > BSEC_OK){
+        Serial.println("BSEC warning code : " + String(bsec.status));
+    }
+    if (bsec.sensor.status < BME68X_OK){
+        Serial.println("BME68X error code : " + String(bsec.sensor.status));
+        errLeds(); //Halt in case of failure 
+    }
+    else if (bsec.sensor.status > BME68X_OK){
+        Serial.println("BME68X warning code : " + String(bsec.sensor.status));
+    }
+}
+
+void readCo2Values() {
+
+}
+
 void readLightMeasurements() {
     if (!bh1745nuc.read()) {
         Serial.println("Light sensor failed to read measurement values!");
@@ -424,7 +467,7 @@ void structureData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
-  sensorData += "&CO2Level=" + String(CO2Level);
+  sensorData += "&CO2Level=" + String(co2Eqv);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
   sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
