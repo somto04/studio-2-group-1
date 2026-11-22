@@ -13,15 +13,16 @@
 
 //configure parameters for Access Point
 
-const char* ssid = "phone";
-const char* password = "lelelele";
+const char* ssid = "tiolu’s iPhone";
+const char* password = "00000000";
 
 //Adafruit stuff
 const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
-const char* ioUsername  = "styx_2026";
+const char* ioUsername  = "group1SLS";
 const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
-const char* dataFeedPath = "styx_2026/feeds/data";
+const char* dataFeedPath = "group1SLS/feeds/data";
+const char* localisationFeedPath = "group1SLS/feeds/localisation";
 
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
@@ -56,6 +57,7 @@ void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendToDB(String);
+void sendLocalisationToDB(String zone);
 
 void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
@@ -125,17 +127,25 @@ void handleSensors() {
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    Serial.print("Data updated on Adafruit Feed: ");
-    
     String message = "";
+
     for (unsigned int i = 0; i < length; i++) {
         message += (char)payload[i];
     }
 
-    Serial.print("Data fetched from Adafruit: ");
+    if (strcmp(topic, localisationFeedPath) == 0) {
+    Serial.print("Localisation zone received: ");
     Serial.println(message);
 
-    sendToDB(message);
+    sendLocalisationToDB(message);
+    return;
+    }
+
+    if (strcmp(topic, dataFeedPath) == 0) {
+        Serial.print("Sensor data received: ");
+        Serial.println(message);
+        sendToDB(message);
+    }
 }
 
 void setupWifi() {
@@ -191,7 +201,9 @@ void reconnectMQTT() {
         if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
 
-            client.subscribe(dataFeedPath); 
+            client.subscribe(dataFeedPath);
+            client.subscribe(localisationFeedPath);
+
         } else {
             Serial.print("Failed, rc=");
             Serial.print(client.state());
@@ -266,4 +278,49 @@ void sendToDB(String message) {
     } else {
         Serial.println("HTTPS initialization structure failed");
     }
+}
+
+void sendLocalisationToDB(String zone) {
+    zone.trim();
+
+    if (zone != "1" && zone != "2" && zone != "3") {
+        Serial.println("Invalid localisation zone. Skipping.");
+        return;
+    }
+
+    WiFiClientSecure secureClient;
+    secureClient.setInsecure();
+
+    HTTPClient https;
+
+    String url = "https://" + String(supabaseHost)
+               + "/rest/v1/LocalisationData";
+
+    if (!https.begin(secureClient, url)) {
+        Serial.println("Supabase connection initialization failed.");
+        return;
+    }
+
+    https.addHeader("apikey", String(supabaseKey));
+    https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+    https.addHeader("Content-Type", "application/json");
+
+    JsonDocument doc;
+    doc["sensorZone"] = zone.toInt();
+
+    String payload;
+    serializeJson(doc, payload);
+
+    int responseCode = https.POST(payload);
+
+    Serial.print("Localisation Supabase HTTP code: ");
+    Serial.println(responseCode);
+
+    if (responseCode > 0) {
+        Serial.println(https.getString());
+    } else {
+        Serial.println(https.errorToString(responseCode));
+    }
+
+    https.end();
 }
