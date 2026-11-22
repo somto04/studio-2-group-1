@@ -14,6 +14,8 @@
 #include <string>
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
+#include <BTstackLib.h>
+#include <cmath>
 
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
@@ -55,8 +57,8 @@ double prev_temp = 0;
 // climate sensor variable
 Bme68x bme;  
 
-const char* ssid      = "phone";
-const char* password  = "lelelele";
+const char* ssid      = "tiolu’s iPhone";
+const char* password  = "00000000";
 
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
@@ -64,7 +66,8 @@ const int mqttPort       = 1883;
 const char* mqttUsername = "group1SLS";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
-const char* dataFeedPath = "styx_2026/feeds/Data";
+const char* dataFeedPath = "group1SLS/feeds/Data";
+const char* locationFeedPath = "group1SLS/feeds/localisation";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -76,10 +79,17 @@ unsigned short rgbc[4];
 bool objectAccessed;
 
 String SensorNumber = "1"; //Change this to random int generation then .c_str()
-int ZoneNumber = 1; //Going to be found using localisation code
+int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
 
 unsigned long int lastPush = 0;
 int pushInterval = 5000; //Push interval (ms)
+
+// Prevent continuous retry loops from interrupting BLE scanning.
+const unsigned long WIFI_RETRY_MS = 10000;
+const unsigned long MQTT_RETRY_MS = 5000;
+
+unsigned long lastWiFiAttempt = 0;
+unsigned long lastMQTTAttempt = 0;
 
 //initialize gyroscope values
 float gyroX = 0.0;
@@ -97,6 +107,167 @@ SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 
 // Structs for X,Y,Z data
 sfe_lsm_data_t gyroData;
+// UUIDs of  six iBeacons  in B076
+const char* beaconUUIDs[6] = {
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A1",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A2",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A3",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A4",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A5",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A6"
+};
+
+// Average RSSI fingerprints collected during calibration.
+// Rows = Zones 1–3; columns = six beacons
+const float zoneFingerprints[3][6] = {
+    {-70.67f, -67.58f, -79.37f, -80.28f, -77.86f, -68.05f},
+    {-75.24f, -68.34f, -72.92f, -75.41f, -70.44f, -73.31f},
+    {-77.41f, -74.93f, -64.92f, -68.77f, -68.46f, -77.58f}
+};
+
+const unsigned long SAMPLE_WINDOW_MS = 10000;
+const unsigned long LOCATION_PUBLISH_MS = 15000;
+const int REQUIRED_CONSECUTIVE = 2;
+
+// accumulate RSSI readings from each of the beacons
+long rssiSum[6] = {0};
+int sampleCount[6] = {0};
+
+unsigned long windowStart = 0;
+unsigned long lastLocationPublish = 0;
+unsigned long lastCompleteScan = 0;
+
+// Require two consecutive matching predictions before changing zones
+int candidateZone = 0;
+int consecutiveCount = 0;
+bool locationNeedsPublish = false;
+
+void advertisementCallback(BLEAdvertisement* adv) {
+    if (!adv->isIBeacon()) return;
+
+    String uuid = adv->getIBeaconUUID()->getUuidString();
+
+    for (int i = 0; i < 6; i++) {
+        if (uuid.equalsIgnoreCase(beaconUUIDs[i])) {
+            rssiSum[i] += adv->getRssi();
+            sampleCount[i]++;
+            break;
+        }
+    }
+}
+
+// Compare the current six-beacon fingerprint against the calibrated reference fingerprints using Manhattan distance.
+int classifyZone(const float currentRSSI[6]) {
+    float smallestDistance = 1000000.0f;
+    int predictedZone = 0;
+
+    for (int zone = 0; zone < 3; zone++) {
+        float distance = 0;
+
+        for (int beacon = 0; beacon < 6; beacon++) {
+            distance += fabsf(
+                currentRSSI[beacon] - zoneFingerprints[zone][beacon]
+            );
+        }
+
+        if (distance < smallestDistance) {
+            smallestDistance = distance;
+            predictedZone = zone + 1;
+        }
+    }
+
+    return predictedZone;
+}
+
+// Average each beacon's readings before classifying the zone.
+void updateLocalisation() {
+    if (millis() - windowStart < SAMPLE_WINDOW_MS) return;
+
+    windowStart = millis();
+
+    float currentRSSI[6];
+    bool complete = true;
+
+    Serial.print("RSSI CSV");
+
+    for (int i = 0; i < 6; i++) {
+        Serial.print(",");
+
+        if (sampleCount[i] > 0) {
+            currentRSSI[i] = (float)rssiSum[i] / sampleCount[i];
+            Serial.print(currentRSSI[i], 1);
+        } else {
+            currentRSSI[i] = 0;
+            complete = false;
+            Serial.print("NA");
+        }
+
+        rssiSum[i] = 0;
+        sampleCount[i] = 0;
+    }
+
+    Serial.println();
+
+    // Skip incomplete fingerprints instead of treating missing beacon readings as valid RSSI values.
+    if (!complete) {
+        candidateZone = 0;
+        consecutiveCount = 0;
+        Serial.println("Localisation skipped: missing beacon readings");
+        return;
+    }
+
+    lastCompleteScan = millis();
+
+    int predicted = classifyZone(currentRSSI);
+
+    Serial.print("Predicted zone: ");
+    Serial.println(predicted);
+
+    // Confirm a zone only after two matching predictions.
+    if (predicted == candidateZone) {
+        consecutiveCount++;
+    } else {
+        candidateZone = predicted;
+        consecutiveCount = 1;
+    }
+
+    if (consecutiveCount >= REQUIRED_CONSECUTIVE &&
+        predicted != ZoneNumber) {
+
+        ZoneNumber = predicted;
+        locationNeedsPublish = true;
+
+        Serial.print("Confirmed zone: ");
+        Serial.println(ZoneNumber);
+    }
+}
+
+// Uses the existing MQTT client and a separate localisation feed.
+void publishLocalisation() {
+    if (ZoneNumber == 0 || !client.connected()) return;
+
+    if (lastCompleteScan == 0 ||
+        millis() - lastCompleteScan > 30000) {
+        return;
+    }
+
+    if (!locationNeedsPublish &&
+        millis() - lastLocationPublish < LOCATION_PUBLISH_MS) {
+        return;
+    }
+
+    String payload = String(ZoneNumber);
+
+    if (client.publish(locationFeedPath, payload.c_str())) {
+        lastLocationPublish = millis();
+        locationNeedsPublish = false;
+
+        Serial.print("Localisation published: ");
+        Serial.println(payload);
+    } else {
+        Serial.println("Localisation MQTT publish failed");
+    }
+}
 
 //declare the functions implemented in program
 void structureData();
@@ -139,9 +310,20 @@ void setup() {
     getSoundSample();
     readLightMeasurements();
     delay(2000);
+
+    BTstack.setup();
+    BTstack.setBLEAdvertisementCallback(advertisementCallback);
+    BTstack.bleStartScanning();
+
+    windowStart = millis();
+
+    Serial.println("BLE localisation scanning started");
 }
 
 void loop() {
+    BTstack.loop();
+    updateLocalisation();
+    
     resetDisplay(0);
     readClimateValues();
     getSoundSample();
@@ -153,6 +335,9 @@ void loop() {
     display.display();  
 
     sendDataToServer();
+
+    publishLocalisation();
+
     delay(100);
 }
 
@@ -444,68 +629,86 @@ void setupWifi() {
     display.setCursor(0,0);
     display.println("Connecting to WiFi...");
     display.display();
+
     Serial.println();
     Serial.print("Connecting to ");
     Serial.println(ssid);
 
-    WiFi.disconnect();
-    WiFi.end();
-    delay(2000);
-
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
-    double timeoutStart = millis();
+    lastWiFiAttempt = millis();
 
-    while (WiFi.status() != WL_CONNECTED) {
-        if (millis() - timeoutStart < 20000) {
-            delay(500);
-            Serial.print(".");
-        } else {
-            WiFi.disconnect();
-            WiFi.end();
-            Serial.println("\nConnection timeout, retrying in 3 seconds.");
-            delay(3000);
-            WiFi.mode(WIFI_STA);
-            WiFi.begin(ssid, password);
-            timeoutStart = millis();
-        }
-    }
-
-    while (WiFi.localIP().toString() == "0.0.0.0") {
-        delay(500);
-        Serial.print(".");
-    }
-
-    Serial.println("");
-    Serial.println("WiFi connected!");
-    Serial.print("IP address: ");
-    Serial.println(WiFi.localIP());
+    Serial.println("WiFi connection initiated.");
 }
+
 
 void reconnectMQTT() {
-    while (!client.connected()) {
-        Serial.print("Attempting MQTT connection...");
-        
-        if (client.connect(SensorNumber.c_str(), mqttUsername, mqttKey)) {
-            Serial.println("Connected to Adafruit");
-        } else {
-            Serial.print("Failed, rc=");
-            Serial.print(client.state());
-            Serial.println(" trying again in 5 seconds");
-            delay(5000);
-        }
+    // Only attempt MQTT when Wi-Fi is available.
+    if (WiFi.status() != WL_CONNECTED) return;
+    if (client.connected()) return;
+
+    // Retry every five seconds instead  of blocking BLE scanning.
+    if (millis() - lastMQTTAttempt < MQTT_RETRY_MS) return;
+
+    lastMQTTAttempt = millis();
+
+    Serial.print("Attempting MQTT connection...");
+
+    if (client.connect(SensorNumber.c_str(), mqttUsername, mqttKey)) {
+        Serial.println("Connected to Adafruit");
+
+        // Refresh localisation after reconnecting.
+        locationNeedsPublish = true;
+    } else {
+        Serial.print("Failed, rc=");
+        Serial.print(client.state());
+        Serial.println(" trying again in 5 seconds");
     }
 }
 
+
 void sendDataToServer() {
-    if (millis() - lastPush < pushInterval) return;
-    if (WiFi.status() != WL_CONNECTED) setupWifi();
-    if (!client.connected()) reconnectMQTT();
+    
+    static bool wifiConnectedReported = false;
+
+    if (WiFi.status() != WL_CONNECTED) {
+        if (wifiConnectedReported) {
+            Serial.println("WiFi disconnected!");
+            wifiConnectedReported = false;
+        }
+
+        if (millis() - lastWiFiAttempt >= WIFI_RETRY_MS) {
+            Serial.println("WiFi disconnected. Retrying...");
+            setupWifi();
+        }
+        return;
+    }
+
+    if (!wifiConnectedReported) {
+        Serial.println("WiFi connected!");
+        Serial.print("IP address: ");
+        Serial.println(WiFi.localIP());
+        wifiConnectedReported = true;
+    }
+
+    // Maintain the existing MQTT connection.
+    if (!client.connected()) {
+        reconnectMQTT();
+    }
+
+    if (!client.connected()) return;
 
     client.loop();
+
+    if (millis() - lastPush < pushInterval) return;
+
     String payload = String(sensorData);
     payload.trim();
-    client.publish(dataFeedPath, payload.c_str());
-    lastPush = millis();
+
+    if (client.publish(dataFeedPath, payload.c_str())) {
+        lastPush = millis();
+    } else {
+        Serial.println("Environmental MQTT publish failed");
+    }
 }
