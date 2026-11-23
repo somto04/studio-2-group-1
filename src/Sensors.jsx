@@ -1,5 +1,4 @@
-﻿
-import { useEffect, useState } from 'react';
+﻿﻿
 import { useEffect, useState } from 'react';
 import {
   Chart as ChartJS,
@@ -34,23 +33,9 @@ const hourlyHistoryReadings1 = [
   { time: '2026-11-09T13:00:00Z', temperature: 29, noise: 48, light: 720 },
   { time: '2026-11-09T14:00:00Z', temperature: 27, noise: 45, light: 500 },
   { time: '2026-11-09T15:00:00Z', temperature: 22, noise: 39, light: 350 },
-  { time: '2026-11-09T09:00:00Z', temperature: 25, noise: 38, light: 250 },
-  { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 42, light: 400 },
-  { time: '2026-11-09T11:00:00Z', temperature: 28, noise: 55, light: 650 },
-  { time: '2026-11-09T12:00:00Z', temperature: 25, noise: 61, light: 800 },
-  { time: '2026-11-09T13:00:00Z', temperature: 29, noise: 48, light: 720 },
-  { time: '2026-11-09T14:00:00Z', temperature: 27, noise: 45, light: 500 },
-  { time: '2026-11-09T15:00:00Z', temperature: 22, noise: 39, light: 350 },
 ];
 
 const hourlyHistoryReadings2 = [
-  { time: '2026-11-09T09:00:00Z', temperature: 26, noise: 22, light: 320 },
-  { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 67, light: 540 },
-  { time: '2026-11-09T11:00:00Z', temperature: 23, noise: 192, light: 750 },
-  { time: '2026-11-09T12:00:00Z', temperature: 28, noise: 89, light: 550 },
-  { time: '2026-11-09T13:00:00Z', temperature: 22, noise: 48, light: 990 },
-  { time: '2026-11-09T14:00:00Z', temperature: 20, noise: 45, light: 500 },
-  { time: '2026-11-09T15:00:00Z', temperature: 21, noise: 39, light: 350 },
   { time: '2026-11-09T09:00:00Z', temperature: 26, noise: 22, light: 320 },
   { time: '2026-11-09T10:00:00Z', temperature: 27, noise: 67, light: 540 },
   { time: '2026-11-09T11:00:00Z', temperature: 23, noise: 192, light: 750 },
@@ -68,21 +53,9 @@ const hourlyHistoryReadings3 = [
   { time: '2026-11-09T13:00:00Z', temperature: 22, noise: 58, light: 720 },
   { time: '2026-11-09T14:00:00Z', temperature: 28, noise: 85, light: 500 },
   { time: '2026-11-09T15:00:00Z', temperature: 27, noise: 99, light: 350 },
-  { time: '2026-11-09T09:00:00Z', temperature: 24, noise: 40, light: 250 },
-  { time: '2026-11-09T10:00:00Z', temperature: 29, noise: 32, light: 400 },
-  { time: '2026-11-09T11:00:00Z', temperature: 24, noise: 45, light: 650 },
-  { time: '2026-11-09T12:00:00Z', temperature: 27, noise: 11, light: 800 },
-  { time: '2026-11-09T13:00:00Z', temperature: 22, noise: 58, light: 720 },
-  { time: '2026-11-09T14:00:00Z', temperature: 28, noise: 85, light: 500 },
-  { time: '2026-11-09T15:00:00Z', temperature: 27, noise: 99, light: 350 },
 ];
 
 // change to update from the db the most recent time
-//const liveReading1 = {temperature: 24, noise: 40, light: 250 };
-//const liveReading2 = {temperature: 22, noise: 39, light: 350};
-//const liveReading3 = {temperature: 27, noise: 99, light: 350};
-]]
-*/
 //const liveReading1 = {temperature: 24, noise: 40, light: 250 };
 //const liveReading2 = {temperature: 22, noise: 39, light: 350};
 //const liveReading3 = {temperature: 27, noise: 99, light: 350};
@@ -125,41 +98,6 @@ function Sensors() {
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
   );
-
-  useEffect(() => {
-    async function fetchReadings() {
-      const { data, error: queryError } = await supabase
-        .from('ClimateData')
-        .select(`
-          temperatureC,
-          soundLevel,
-          lightR,
-          lightG,
-          lightB,
-          lightC,
-          objectAccessed,
-          ids (
-            timestamp,
-            sensorZone
-          )
-        `)
-        .order('timestamp', {
-          referencedTable: 'ids',
-          ascending: true,
-        });
-
-      if (queryError) {
-        setError(queryError.message);
-      } else {
-        setReadings(data ?? []);
-      }
-
-      setLoading(false);
-    }
-
-    fetchReadings();
-  }, []);
-
 
   useEffect(() => {
     async function fetchReadings() {
@@ -272,8 +210,6 @@ function Sensors() {
         tension: 0.3,
         borderDash: [8, 5],
         pointStyle: 'circle',
-        borderDash: [8, 5],
-        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
@@ -282,7 +218,6 @@ function Sensors() {
         backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
-        pointStyle: 'rect',
         pointStyle: 'rect',
       },
       {
@@ -294,17 +229,11 @@ function Sensors() {
         tension: 0.3,
         borderDash: [2, 4],
         pointStyle: 'triangle',
-        borderDash: [2, 4],
-        pointStyle: 'triangle',
       },
     ],
   };
 };
-  };
-};
 
-  const hourlyHistoryData = (hourlyReadings) => ({
-  labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
   const hourlyHistoryData = (hourlyReadings) => ({
   labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
     datasets: [
@@ -313,38 +242,33 @@ function Sensors() {
         data: hourlyReadings.map((reading) => reading.temperature),
         borderColor: '#b91c1c',
         backgroundColor: '#b91c1c',
-        borderColor: '#b91c1c',
-        backgroundColor: '#b91c1c',
         yAxisID: 'temperature',
         tension: 0.3,
-        borderDash: [8, 8], // Dashed line for temperature
+        borderDash: [8, 5],
+        pointStyle: 'circle',
       },
       {
         label: 'Noise (dB)',
         data: hourlyReadings.map((reading) => reading.noise),
         borderColor: '#1d4ed8',
         backgroundColor: '#1d4ed8',
-        borderColor: '#1d4ed8',
-        backgroundColor: '#1d4ed8',
         yAxisID: 'noise',
         tension: 0.3,
-        pointStyle: 'rect',
         pointStyle: 'rect',
       },
       {
         label: 'Light (lux)',
         data: hourlyReadings.map((reading) => reading.light),
-        borderColor: 'Violet',
-        backgroundColor: 'Violet',
+        borderColor: '#854d0e',
+        backgroundColor: '#854d0e',
         yAxisID: 'light',
         tension: 0.3,
-        borderDash: [4,4], // Dotted line for light
+        borderDash: [2, 4],
+        pointStyle: 'triangle',
       },
     ],
   });
-  });
 
-const options = (zone) => ({
 const options = (zone) => ({
     responsive: true,
     maintainAspectRatio: false,
@@ -355,7 +279,6 @@ const options = (zone) => ({
     plugins: {
       title: {
         display: true,
-        text: `Zone ${zone} - Environmental History`,
         text: `Zone ${zone} - Environmental History`,
       },
       legend: {
@@ -380,7 +303,6 @@ const options = (zone) => ({
       },
       temperature: {
         display: 'auto',
-        display: 'auto',
         type: 'linear',
         position: 'left',
         title: {
@@ -389,7 +311,6 @@ const options = (zone) => ({
         },
       },
       noise: {
-        display: 'auto',
         display: 'auto',
         type: 'linear',
         position: 'right',
@@ -402,7 +323,6 @@ const options = (zone) => ({
         },
       },
       light: {
-        display: 'auto',
         display: 'auto',
         type: 'linear',
         position: 'right',
@@ -417,9 +337,7 @@ const options = (zone) => ({
       },
     },
   })
-  })
 
-  const HourlyOptions = (zone) => ({
   const HourlyOptions = (zone) => ({
     responsive: true,
     maintainAspectRatio: false,
@@ -430,7 +348,6 @@ const options = (zone) => ({
     plugins: {
       title: {
         display: true,
-        text: `Zone ${zone} - Hourly History`,
         text: `Zone ${zone} - Hourly History`,
       },
       legend: {
@@ -446,7 +363,6 @@ const options = (zone) => ({
       },
       temperature: {
         display: 'auto',
-        display: 'auto',
         type: 'linear',
         position: 'left',
         title: {
@@ -455,7 +371,6 @@ const options = (zone) => ({
         },
       },
       noise: {
-        display: 'auto',
         display: 'auto',
         type: 'linear',
         position: 'right',
@@ -468,7 +383,6 @@ const options = (zone) => ({
         },
       },
       light: {
-        display: 'auto',
         display: 'auto',
         type: 'linear',
         position: 'right',
@@ -485,7 +399,6 @@ const options = (zone) => ({
         },
       },
     },
-  });
   });
 
  return (
