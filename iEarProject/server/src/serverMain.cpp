@@ -237,93 +237,176 @@ void reconnectMQTT()
 
 void sendToDB(String message)
 {
+    JsonDocument doc;
+    String zone;
+
+    // Parse the environmental sensor message.
+    int queryStart = message.indexOf('?');
+    String parameters = queryStart >= 0
+        ? message.substring(queryStart + 1)
+        : message;
+
+    int pairStart = 0;
+
+    while (pairStart < parameters.length())
+    {
+        int pairEnd = parameters.indexOf('&', pairStart);
+        if (pairEnd < 0)
+            pairEnd = parameters.length();
+
+        String pair = parameters.substring(pairStart, pairEnd);
+        int equals = pair.indexOf('=');
+
+        if (equals > 0)
+        {
+            String key = pair.substring(0, equals);
+            String value = pair.substring(equals + 1);
+
+            if (key == "light")
+            {
+                int valueStart = 0;
+                const char* lightKeys[] = {
+                    "lightR", "lightG", "lightB", "lightC"
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    int valueEnd = value.indexOf(',', valueStart);
+                    if (valueEnd < 0)
+                        valueEnd = value.length();
+
+                    String lightValue =
+                        value.substring(valueStart, valueEnd);
+
+                    if (lightValue.length() > 0)
+                        doc[lightKeys[i]] = lightValue;
+
+                    valueStart = valueEnd + 1;
+                }
+            }
+            else if (key == "zone")
+            {
+                // Zone belongs in the ids table.
+                zone = value;
+            }
+            else if (value.length() > 0)
+            {
+                doc[key.c_str()] = value;
+            }
+        }
+
+        pairStart = pairEnd + 1;
+    }
+
+    zone.trim();
+
+    bool validZone = zone.length() > 0;
+
+    for (unsigned int i = 0; i < zone.length(); i++)
+    {
+        if (!isDigit(zone[i]))
+        {
+            validZone = false;
+            break;
+        }
+    }
+
+    if (!validZone)
+    {
+        Serial.println("Skipping sensor insert: invalid zone.");
+        return;
+    }
+
     WiFiClientSecure secureClient;
-    secureClient.stop();
     secureClient.setInsecure();
     secureClient.setBufferSizes(2048, 1024);
 
     HTTPClient https;
-    String url = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
-    Serial.println("Connecting to supabase API");
 
-    if (https.begin(secureClient, url))
+    // First insert the sensor zone into the ids table.
+    String idsUrl = "https://" + String(supabaseHost)
+                  + "/rest/v1/ids";
+
+    JsonDocument zoneDoc;
+    zoneDoc["sensorZone"] = zone.toInt();
+
+    String zonePayload;
+    serializeJson(zoneDoc, zonePayload);
+
+    if (!https.begin(secureClient, idsUrl))
     {
-        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
-        https.addHeader("apikey", String(supabaseKey));
-        https.addHeader("Content-Type", "application/json");
-        https.addHeader("Connection", "close");
-        Serial.println("Connected");
-        JsonDocument doc;
-
-        int queryStart = message.indexOf('?');
-        String parameters = queryStart >= 0 ? message.substring(queryStart + 1) : message;
-        int pairStart = 0;
-        while (pairStart < parameters.length())
-        {
-            int pairEnd = parameters.indexOf('&', pairStart);
-            if (pairEnd < 0)
-                pairEnd = parameters.length();
-
-            String pair = parameters.substring(pairStart, pairEnd);
-            int equals = pair.indexOf('=');
-            if (equals > 0)
-            {
-                String key = pair.substring(0, equals);
-                String value = pair.substring(equals + 1);
-                if (key == "light")
-                {
-                    int valueStart = 0;
-                    const char *lightKeys[] = {"lightR", "lightG", "lightB", "lightC"};
-                    for (int i = 0; i < 4; i++)
-                    {
-                        int valueEnd = value.indexOf(',', valueStart);
-                        if (valueEnd < 0)
-                            valueEnd = value.length();
-                        doc[lightKeys[i]] = value.substring(valueStart, valueEnd);
-                        valueStart = valueEnd + 1;
-                    }
-                }
-                else
-                {
-                    doc[key.c_str()] = value;
-                }
-            }
-            pairStart = pairEnd + 1;
-        }
-
-        String json_payload;
-        serializeJson(doc, json_payload);
-
-    String json_payload;
-    serializeJson(doc, json_payload);
-    String climateUrl = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
-    if (https.begin(secureClient, climateUrl)) {
-        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
-        https.addHeader("apikey", String(supabaseKey));
-        https.addHeader("Content-Type", "application/json");
-        https.addHeader("Connection", "close");
-        Serial.println("climateData payload: " + json_payload);
-        int respCode = https.POST(json_payload);
-
-        if (respCode > 0)
-        {
-            Serial.print("HTTP Code: ");
-            Serial.println(respCode);
-            String response = https.getString();
-            Serial.println("Supabase body: " + response);
-        }
-        else
-        {
-            Serial.print("BearSSL Handshake Error: ");
-            Serial.println(https.errorToString(respCode).c_str());
-        }
-
-        https.end();
+        Serial.println("Could not initialise ids request.");
+        return;
     }
+
+    https.addHeader("Authorization",
+                    "Bearer " + String(supabaseKey));
+    https.addHeader("apikey", String(supabaseKey));
+    https.addHeader("Content-Type", "application/json");
+    https.addHeader("Prefer", "return=representation");
+
+    int idsResponseCode = https.POST(zonePayload);
+    String idsResponse = https.getString();
+
+    Serial.print("IDs HTTP Code: ");
+    Serial.println(idsResponseCode);
+    Serial.println("IDs response: " + idsResponse);
+
+    https.end();
+
+    if (idsResponseCode != 201)
+    {
+        Serial.println("Skipping ClimateData: ids insert failed.");
+        return;
+    }
+
+    JsonDocument responseDoc;
+
+    if (deserializeJson(responseDoc, idsResponse)
+            != DeserializationError::Ok ||
+        !responseDoc.is<JsonArray>() ||
+        responseDoc.size() == 0 ||
+        responseDoc[0]["id"].isNull())
+    {
+        Serial.println("No generated ID returned.");
+        return;
+    }
+
+    // Link environmental readings to the generated ID.
+    doc["id"] = responseDoc[0]["id"];
+
+    String jsonPayload;
+    serializeJson(doc, jsonPayload);
+
+    // Insert the environmental readings into ClimateData.
+    String climateUrl = "https://" + String(supabaseHost)
+                      + "/rest/v1/ClimateData";
+
+    if (!https.begin(secureClient, climateUrl))
+    {
+        Serial.println("Could not initialise ClimateData request.");
+        return;
+    }
+
+    https.addHeader("Authorization",
+                    "Bearer " + String(supabaseKey));
+    https.addHeader("apikey", String(supabaseKey));
+    https.addHeader("Content-Type", "application/json");
+    https.addHeader("Connection", "close");
+
+    Serial.println("ClimateData payload: " + jsonPayload);
+
+    int climateResponseCode = https.POST(jsonPayload);
+
+    Serial.print("ClimateData HTTP Code: ");
+    Serial.println(climateResponseCode);
+
+    if (climateResponseCode > 0)
+        Serial.println("Supabase body: " + https.getString());
     else
-    {
-        Serial.println("HTTPS initialization structure failed");
-    }
+        Serial.println(https.errorToString(climateResponseCode));
+
+    https.end();
 }
 
 void sendLocalisationToDB(String zone)
