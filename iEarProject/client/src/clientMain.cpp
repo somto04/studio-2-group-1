@@ -15,6 +15,8 @@
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
 #include <bsec2.h>
+#include "edge-impulse-sdk/classifier/ei_run_classifier.h"
+
 
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
