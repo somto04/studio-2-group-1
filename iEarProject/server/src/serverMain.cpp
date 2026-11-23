@@ -294,6 +294,15 @@ void sendToDB(String message)
         String json_payload;
         serializeJson(doc, json_payload);
 
+    String json_payload;
+    serializeJson(doc, json_payload);
+    String climateUrl = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
+    if (https.begin(secureClient, climateUrl)) {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Connection", "close");
+        Serial.println("climateData payload: " + json_payload);
         int respCode = https.POST(json_payload);
 
         if (respCode > 0)
