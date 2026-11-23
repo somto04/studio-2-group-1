@@ -53,19 +53,16 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
-// climate sensor variable
-Bme68x bme;  
-
-const char* ssid      = "phone";
-const char* password  = "lelelele";
+const char* ssid      = "iPhone";
+const char* password  = "password";
 
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
 const int mqttPort       = 1883;
-const char* mqttUsername = "styx_2026";
+const char* mqttUsername = "group1SLS";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
-const char* dataFeedPath = "styx_2026/feeds/Data";
+const char* dataFeedPath = "group1SLS/feeds/data";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -75,6 +72,7 @@ String sensorData;                     //variable to hold sensor data for postin
 float  temp, sound;
 String co2Eqv;
 Bsec2 envSensor;
+bool bsecReady = false;
 unsigned short rgbc[4];
 bool objectAccessed;
 
@@ -114,9 +112,8 @@ void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
-void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bsec);
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec);
 void checkBsecStatus(Bsec2 bsec);
-void errLeds(void);
 
 void setup() {
     Serial.begin(115200);
@@ -163,8 +160,6 @@ void loop() {
 }
 
 void initialiseSensors() {
-
-    bsecSensor BSEC_OUTPUT_CO2_EQUIVALENT;
   //start light level measurements
     bh1745nuc.begin(BH1745NUC_DEVICE_ADDRESS_38);
     bh1745nuc.startMeasurement();
@@ -182,30 +177,25 @@ void initialiseSensors() {
     }
     PDM.setGain(1);
 
-    // temperature
-    bme.begin(0x76, Wire);
-
-    if (bme.checkStatus()) {
-    if (bme.checkStatus() == BME68X_ERROR) {
-        Serial.println("Sensor error: " + bme.statusString());
-        return;
+    // Let BSEC configure and read the BME68x so its CO2-equivalent output is available.
+    Serial.println("Initializing BME68x/BSEC...");
+    if (envSensor.begin(BME68X_I2C_ADDR_LOW, Wire)) {
+        bsecSensor sensorList[] = {
+            BSEC_OUTPUT_RAW_TEMPERATURE,
+            BSEC_OUTPUT_CO2_EQUIVALENT
+        };
+        if (envSensor.updateSubscription(sensorList, ARRAY_LEN(sensorList), BSEC_SAMPLE_RATE_ULP)) {
+            envSensor.attachCallback(newDataCallback);
+            bsecReady = true;
+            Serial.println("BME68x/BSEC initialized.");
+        } else {
+            Serial.println("BSEC output subscription failed.");
+            checkBsecStatus(envSensor);
+        }
+    } else {
+        Serial.println("BME68x/BSEC initialization failed.");
+        checkBsecStatus(envSensor);
     }
-    else if (bme.checkStatus() == BME68X_WARNING) {
-        Serial.println("Sensor Warning: " + bme.statusString());
-    }
-    }
-
-    //sets the default configuration for temperature, pressure and humidity
-    bme.setTPH();
-
-    //sets sensor heater temperature in degree Celsius 
-    uint16_t tempProf[10] = { 100, 200, 320 };
-    //sets heating duration in milliseconds 
-    uint16_t durProf[10] = { 150, 150, 150 };
-
-    bme.setSeqSleep(BME68X_ODR_250_MS);
-    bme.setHeaterProf(tempProf, durProf, 3);
-    bme.setOpMode(BME68X_SEQUENTIAL_MODE);
 
     // gyroscope
         if (!myLSM.begin()) //starts inertial measurement sensor
@@ -321,41 +311,22 @@ void calibrateGyro()
 }
 
 void readClimateValues() {
-  bme68xData data;
-  uint8_t nFieldsLeft = 0;
-
-  if (bme.fetchData()) {
-    do {
-      nFieldsLeft = bme.getData(data);
-
-      if (data.status == NEW_GAS_MEAS) {
-        temp = data.temperature - 4.49;
-        Serial.print(String(temp) + ", ");
-        prev_temp = data.temperature-4.49;
-        display.setCursor(0,0);
-        display.print("Temperature: ");
-        display.print(String(temp));
-        display.println(F("'C"));
-      }
-    }
-
-    while (nFieldsLeft);
+  if (bsecReady && !envSensor.run()) {
+    checkBsecStatus(envSensor);
+    bsecReady = false;
   }
-  else // If no data is found
-  {
-    if (prev_temp){
-        display.print("Temperature: ");
-        display.print(String(prev_temp));
-        display.println(F("'C"));
-    }
-    else {
-        display.setCursor(0,0);
-        display.println("Temperature: No data!");
-    }
+
+  display.setCursor(0,0);
+  if (prev_temp) {
+    display.print("Temperature: ");
+    display.print(String(prev_temp));
+    display.println(F("'C"));
+  } else {
+    display.println("Temperature: No data!");
   }
 }
 
-void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bsec){
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec){
     if (!outputs.nOutputs){
         return;
     }
@@ -363,33 +334,36 @@ void newDataCallback(const bme68xData data, const bsecOutputs outputs, Bsec2 bse
     Serial.println("BSEC outputs:\n\tTime stamp = " + String((int) (outputs.output[0].time_stamp / INT64_C(1000000))));
     for (uint8_t i = 0; i < outputs.nOutputs; i++){
         const bsecData output  = outputs.output[i];
-        if (output.sensor_id == BSEC_OUTPUT_CO2_EQUIVALENT) {
-            co2Eqv = String(output.signal,1);
-            Serial.println("\tCO2 Equivalent = " + co2Eqv);
+        switch (output.sensor_id) {
+            case BSEC_OUTPUT_RAW_TEMPERATURE:
+                temp = output.signal - 4.49f;
+                prev_temp = temp;
+                Serial.println("\tTemperature = " + String(temp));
+                break;
+            case BSEC_OUTPUT_CO2_EQUIVALENT:
+                co2Eqv = String(output.signal, 1);
+                Serial.println("\tCO2 Equivalent = " + co2Eqv);
+                break;
+            default:
+                break;
         }
     }
 }
 
-//checks the BSEC status, prints the respective error code. Halts in case of error
+// Print BSEC and BME68x errors without stopping the other sensor readings.
 void checkBsecStatus(Bsec2 bsec){
     if (bsec.status < BSEC_OK){
         Serial.println("BSEC error code : " + String(bsec.status));
-        errLeds(); //Halt in case of failure 
     }
     else if (bsec.status > BSEC_OK){
         Serial.println("BSEC warning code : " + String(bsec.status));
     }
     if (bsec.sensor.status < BME68X_OK){
         Serial.println("BME68X error code : " + String(bsec.sensor.status));
-        errLeds(); //Halt in case of failure 
     }
     else if (bsec.sensor.status > BME68X_OK){
         Serial.println("BME68X warning code : " + String(bsec.sensor.status));
     }
-}
-
-void readCo2Values() {
-
 }
 
 void readLightMeasurements() {
@@ -501,9 +475,21 @@ void setupWifi() {
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
+    double timeoutStart = millis();
+
     while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
+        if (millis() - timeoutStart < 20000) {
+            delay(500);
+            Serial.print(".");
+        } else {
+            WiFi.disconnect();
+            WiFi.end();
+            Serial.println("\nConnection timeout, retrying in 3 seconds.");
+            delay(3000);
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(ssid, password);
+            timeoutStart = millis();
+        }
     }
 
     while (WiFi.localIP().toString() == "0.0.0.0") {
