@@ -10,16 +10,15 @@
 #include <lwip/dhcp.h> 
 #include <HTTPClient.h>
 
-//configure parameters for Access Point
-const char* ssid = "phone";
-const char* password = "lelelele";
+const char* ssid = "iPhone";
+const char* password = "password";
 
 //Adafruit stuff
 const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
 const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
-const char* dataFeedPath = "styx_2026/feeds/data";
+const char* dataFeedPath = "group1SLS/feeds/data";
 
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
@@ -240,6 +239,7 @@ void sendToDB(String message) {
         https.addHeader("apikey", String(supabaseKey));
         https.addHeader("Content-Type", "application/json");
         https.addHeader("Connection", "close");
+        Serial.println("climateData payload: " + json_payload);
         int respCode = https.POST(json_payload);
 
         if (respCode > 0) {
