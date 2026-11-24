@@ -62,6 +62,12 @@ static int print_results = -EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW;
 
 String busynessLabel = "Waiting";
 float busynessConfidence = 0.0f;
+String finalBusyness = "Waiting";
+
+float co2Value = 0.0f;
+bool co2Available = false;
+
+const float CO2_OCCUPANCY_THRESHOLD = 800.0f;
 
 //default number of output channels
 static const char channels = 1;
@@ -153,6 +159,7 @@ void checkBsecStatus(Bsec2 bsec);
 // Edge Impulse functions
 void initialiseBusyness();
 void processBusyness();
+void classifyFinalBusyness();
 static int microphoneAudioSignalGetData(size_t offset, size_t length, float *out_ptr);
 
 void setup() {
@@ -193,6 +200,7 @@ void loop() {
     getSoundSample();
 
     processBusyness();
+    classifyFinalBusyness();
 
     readLightMeasurements();
 
@@ -359,9 +367,15 @@ void calibrateGyro()
 }
 
 void readClimateValues() {
-  if (bsecReady && !envSensor.run()) {
-    checkBsecStatus(envSensor);
-    bsecReady = false;
+  if (bsecReady) {
+    bool success = envSensor.run();
+
+    Serial.println(success ? "BSEC run successful" : "BSEC run failed");
+
+    if (!success) {
+      checkBsecStatus(envSensor);
+      bsecReady = false;
+    }
   }
 
   display.setCursor(0,0);
@@ -389,12 +403,48 @@ void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bse
                 Serial.println("\tTemperature = " + String(temp));
                 break;
             case BSEC_OUTPUT_CO2_EQUIVALENT:
-                co2Eqv = String(output.signal, 1);
-                Serial.println("\tCO2 Equivalent = " + co2Eqv);
+                co2Value = output.signal;
+                co2Available = true;
+                Serial.println("\tCO2 Equivalent = " + String(co2Value, 1));
                 break;
             default:
                 break;
         }
+    }
+}
+
+void classifyFinalBusyness()
+{
+    String newClassification = "Waiting";
+
+    if (busynessLabel == "busy")
+    {
+        newClassification = "Busy";
+    }
+    else if (busynessLabel == "mid busy")
+    {
+        newClassification = "Moderately busy";
+    }
+    else if (busynessLabel == "not busy")
+    {
+        if (co2Available && co2Value >= CO2_OCCUPANCY_THRESHOLD)
+        {
+            newClassification = "Quiet but occupied";
+        }
+        else
+        {
+            newClassification = "Not busy";
+        }
+    }
+
+    if (newClassification != finalBusyness)
+    {
+        finalBusyness = newClassification;
+
+        Serial.println("Sound prediction: " + busynessLabel);
+        Serial.println("CO2 equivalent: " +
+                       (co2Available ? String(co2Value, 1) : "Not available"));
+        Serial.println("Final busyness: " + finalBusyness);
     }
 }
 
@@ -743,22 +793,22 @@ void sendDataToServer() {
 
     client.publish(dataFeedPath, payload.c_str());
 
-    String busynessPayload = "{";
+   if (finalBusyness != "Waiting")
+    {
+        String busynessPayload = "{";
+        busynessPayload += "\"busyness\":\"" + finalBusyness + "\",";
+        busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
+        busynessPayload += "}";
 
-    busynessPayload += "\"co2Equivalent\":";
-
-    if (co2Eqv.length() > 0) {
-        busynessPayload += co2Eqv;
-    } else {
-        busynessPayload += "null";
+        if (client.publish(busynessFeedPath, busynessPayload.c_str()))
+        {
+            Serial.println("Final busyness published: " + finalBusyness);
+        }
+        else
+        {
+            Serial.println("Busyness publishing failed.");
+        }
     }
-
-    busynessPayload += ",";
-    busynessPayload += "\"busyness\":\"" + busynessLabel + "\",";
-    busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
-    busynessPayload += "}";
-
-    client.publish(busynessFeedPath, busynessPayload.c_str());
 
     lastPush = millis();
 }
