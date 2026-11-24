@@ -15,8 +15,20 @@
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
 #include <bsec2.h>
-#include "edge-impulse-sdk/classifier/ei_run_classifier.h"
 
+// Edge Impulse configuration
+#define EIDSP_QUANTIZE_FILTERBANK 0
+#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 2
+
+#include <somto04-pico_inferencing.h>
+
+// Microphone inference slice size
+#define EI_CLASSIFIER_SLICE_SIZE (EI_CLASSIFIER_RAW_SAMPLE_COUNT / EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW)
+
+// Check that the selected model is designed for a microphone
+#if !defined(EI_CLASSIFIER_SENSOR) || EI_CLASSIFIER_SENSOR != EI_CLASSIFIER_SENSOR_MICROPHONE
+#error "Invalid model: this Edge Impulse model must use a microphone."
+#endif
 
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
@@ -31,14 +43,33 @@
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
+// Edge Impulse double-buffer audio recording
+typedef struct {
+    int16_t *buffers[2];
+    uint8_t buf_select;
+    volatile uint8_t buf_ready;
+    uint32_t buf_count;
+    uint32_t n_samples;
+} inference_t;
+
+static inference_t inference;
+
+static volatile bool record_ready = false;
+
+static bool debug_nn = false;
+
+static int print_results = -EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW;
+
+String busynessLabel = "Waiting";
+float busynessConfidence = 0.0f;
+
 //default number of output channels
 static const char channels = 1;
 
-//default PCM output frequency or sample rate
-static const int frequency = 16000; //24000; 32000; 41200;
+static const int frequency = EI_CLASSIFIER_FREQUENCY;
 
 //Buffer to read samples into, each sample is 16-bits
-short sampleBuffer[256]; //[512]
+short sampleBuffer[1024]; //[512]
 
 //Number of audio samples read
 volatile int samplesRead;
@@ -65,6 +96,9 @@ const char* mqttUsername = "group1SLS";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 
 const char* dataFeedPath = "group1SLS/feeds/data";
+
+// Separate Adafruit IO feed for busyness data
+const char* busynessFeedPath = "group1SLS/feeds/busyness";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -116,6 +150,10 @@ void reconnectMQTT();
 void sendDataToServer();
 void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec);
 void checkBsecStatus(Bsec2 bsec);
+// Edge Impulse functions
+void initialiseBusyness();
+void processBusyness();
+static int microphoneAudioSignalGetData(size_t offset, size_t length, float *out_ptr);
 
 void setup() {
     Serial.begin(115200);
@@ -136,6 +174,7 @@ void setup() {
     display.clearDisplay();
     setupWifi();
     initialiseSensors();
+    initialiseBusyness();
 
     client.setServer(mqttServer, mqttPort);
     
@@ -148,16 +187,22 @@ void setup() {
 
 void loop() {
     resetDisplay(0);
+
     readClimateValues();
+
     getSoundSample();
+
+    processBusyness();
+
     readLightMeasurements();
 
     structureData();
-    
-    display3DGyroValues(); 
-    display.display();  
+
+    display3DGyroValues();
+    display.display();
 
     sendDataToServer();
+
     delay(100);
 }
 
@@ -169,8 +214,9 @@ void initialiseSensors() {
     // sound
     // Configure the data receive callback
     PDM.onReceive(onPDMdata);
-    //Initialize PDM with:
-    //- one channel (mono mode) and 16 kHz sample rate 
+
+    PDM.setBufferSize(2048);
+
     if (!PDM.begin(channels, frequency)) {
         Serial.println("Failed to start PDM!");
         display.print(F("Failed to start PDM!"));
@@ -407,19 +453,51 @@ void readLightMeasurements() {
 //NOTE: This callback is executed as part of an ISR.
 //Therefore using `Serial` to print messages inside this function isn't supported.
 void onPDMdata() {
-    // Query the number of available bytes
     int bytesAvailable = PDM.available();
 
-    // Read into the sample buffer
-    PDM.read(sampleBuffer, bytesAvailable);
-    // 16-bit, 2 bytes per sample
-    samplesRead = bytesAvailable / 2;
+    if (bytesAvailable <= 0) {
+        return;
+    }
+
+    if (bytesAvailable > sizeof(sampleBuffer)) {
+        bytesAvailable = sizeof(sampleBuffer);
+    }
+
+    int bytesRead = PDM.read(
+        (char *)&sampleBuffer[0],
+        bytesAvailable
+    );
+
+    if (bytesRead <= 0) {
+        return;
+    }
+
+    // Keep the original RMS sound measurement
+    samplesRead = bytesRead / sizeof(int16_t);
+
+    // Also collect audio for Edge Impulse
+    if (record_ready && inference.buf_ready == 0) {
+        for (int i = 0; i < samplesRead; i++) {
+
+            inference.buffers[inference.buf_select][inference.buf_count++] =
+                sampleBuffer[i];
+
+            if (inference.buf_count >= inference.n_samples) {
+
+                inference.buf_select ^= 1;
+                inference.buf_count = 0;
+                inference.buf_ready = 1;
+
+                break;
+            }
+        }
+    }
 }
 
 void getSoundSample() {
     //wait for audio samples to be read
     if (samplesRead) {
-        long sumSquare = 0;
+        int64_t sumSquare = 0;
         int peakValue = 0;
 
         for (int i=0; i<samplesRead; i++) {
@@ -429,9 +507,9 @@ void getSoundSample() {
             if (absSample > peakValue) {
                 peakValue = absSample;
             }
-            sumSquare += long(sample) * sample;
+            sumSquare += (int64_t)sample * sample;
         }
-        float rmsValue = sqrt((float)sumSquare / samplesRead);
+        float rmsValue = sqrt((double)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
         display.setCursor(0, 10);
@@ -440,11 +518,132 @@ void getSoundSample() {
     }
 }
 
+// Initialise Edge Impulse inference
+void initialiseBusyness() {
+    Serial.println("Initialising Edge Impulse...");
+
+    run_classifier_init();
+
+    inference.buffers[0] = (int16_t *)malloc(
+        EI_CLASSIFIER_SLICE_SIZE * sizeof(int16_t)
+    );
+
+    if (inference.buffers[0] == nullptr) {
+        Serial.println("Failed to allocate first audio buffer!");
+        return;
+    }
+
+    inference.buffers[1] = (int16_t *)malloc(
+        EI_CLASSIFIER_SLICE_SIZE * sizeof(int16_t)
+    );
+
+    if (inference.buffers[1] == nullptr) {
+        Serial.println("Failed to allocate second audio buffer!");
+        free(inference.buffers[0]);
+        inference.buffers[0] = nullptr;
+        return;
+    }
+
+    inference.buf_select = 0;
+    inference.buf_count = 0;
+    inference.buf_ready = 0;
+    inference.n_samples = EI_CLASSIFIER_SLICE_SIZE;
+
+    record_ready = true;
+
+    Serial.println("Edge Impulse initialised successfully.");
+    Serial.print("Model sample frequency: ");
+    Serial.println(EI_CLASSIFIER_FREQUENCY);
+    Serial.print("Audio slice size: ");
+    Serial.println(EI_CLASSIFIER_SLICE_SIZE);
+}
+// Read audio data from the completed Edge Impulse buffer
+static int microphoneAudioSignalGetData(
+    size_t offset,
+    size_t length,
+    float *out_ptr
+) {
+    numpy::int16_to_float(
+        &inference.buffers[inference.buf_select ^ 1][offset],
+        out_ptr,
+        length
+    );
+
+    return 0;
+}
+
+// Process a completed audio slice
+void processBusyness() {
+
+    // Wait until a complete audio slice is ready
+    if (inference.buf_ready == 0) {
+        return;
+    }
+
+    signal_t signal;
+
+    signal.total_length = EI_CLASSIFIER_SLICE_SIZE;
+    signal.get_data = &microphoneAudioSignalGetData;
+
+    ei_impulse_result_t result = {0};
+
+    EI_IMPULSE_ERROR res = run_classifier_continuous(
+        &signal,
+        &result,
+        debug_nn
+    );
+
+    if (res != EI_IMPULSE_OK) {
+        Serial.print("Edge Impulse error: ");
+        Serial.println(res);
+    }
+    else {
+
+        // Only update the published prediction after a full model window
+        if (++print_results >= EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW) {
+
+            float highestConfidence = 0.0f;
+            String highestLabel = "Unknown";
+
+            Serial.println("Busyness predictions:");
+
+            for (size_t i = 0; i < EI_CLASSIFIER_LABEL_COUNT; i++) {
+
+                float confidence = result.classification[i].value;
+
+                Serial.print(result.classification[i].label);
+                Serial.print(": ");
+                Serial.println(confidence * 100.0f);
+
+                if (confidence > highestConfidence) {
+                    highestConfidence = confidence;
+                    highestLabel = result.classification[i].label;
+                }
+            }
+
+            busynessLabel = highestLabel;
+            busynessConfidence = highestConfidence;
+
+            Serial.print("Detected activity: ");
+            Serial.println(busynessLabel);
+
+            Serial.print("Confidence: ");
+            Serial.println(busynessConfidence * 100.0f);
+
+            print_results = 0;
+        }
+    }
+
+    // Allow the next audio slice to be collected
+    noInterrupts();
+    inference.buf_ready = 0;
+    interrupts();
+}
+
 void structureData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
-  sensorData += "&CO2Level=" + String(co2Eqv);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
   sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
@@ -527,12 +726,39 @@ void reconnectMQTT() {
 
 void sendDataToServer() {
     if (millis() - lastPush < pushInterval) return;
-    if (WiFi.status() != WL_CONNECTED) setupWifi();
-    if (!client.connected()) reconnectMQTT();
+
+    if (WiFi.status() != WL_CONNECTED) {
+        setupWifi();
+    }
+
+    if (!client.connected()) {
+        reconnectMQTT();
+    }
 
     client.loop();
-    String payload = String(sensorData);
+
+    // Publish existing sensor information
+    String payload = sensorData;
     payload.trim();
+
     client.publish(dataFeedPath, payload.c_str());
+
+    String busynessPayload = "{";
+
+    busynessPayload += "\"co2Equivalent\":";
+
+    if (co2Eqv.length() > 0) {
+        busynessPayload += co2Eqv;
+    } else {
+        busynessPayload += "null";
+    }
+
+    busynessPayload += ",";
+    busynessPayload += "\"busyness\":\"" + busynessLabel + "\",";
+    busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
+    busynessPayload += "}";
+
+    client.publish(busynessFeedPath, busynessPayload.c_str());
+
     lastPush = millis();
 }
