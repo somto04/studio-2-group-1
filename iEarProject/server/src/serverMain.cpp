@@ -36,6 +36,7 @@ void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendClimateDataToDB(String);
+void processTiltData(String);
 
 void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
@@ -69,7 +70,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     Serial.print("Data fetched from Adafruit: ");
     Serial.println(message);
 
-    sendClimateDataToDB(message);
+    if (message.indexOf("?") != -1) {
+        processTiltData(message);
+    } else {
+        sendClimateDataToDB(message);
+    }    
 }
 
 void setupWifi() {
@@ -242,6 +247,46 @@ void sendClimateDataToDB(String message) {
     serializeJson(doc, json_payload);
     String climateUrl = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
     if (https.begin(secureClient, climateUrl)) {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Connection", "close");
+        int respCode = https.POST(json_payload);
+
+        if (respCode > 0) {
+            Serial.print("HTTP Code: ");
+            Serial.println(respCode);
+            Serial.println("Supabase body: " + https.getString());
+        } else {
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+        https.end();
+    } else {
+        Serial.println("HTTPS initialization structure failed");
+    }
+}
+
+void processTiltData(String tiltData) {
+    float tilt = tiltData.toFloat();
+
+    //Process tiltdata and send to db
+
+}
+
+void sendTiltDataToDB(int tiltData) {
+    WiFiClientSecure secureClient;
+    secureClient.stop();
+    secureClient.setInsecure();
+    secureClient.setBufferSizes(2048, 1024);
+
+    JsonDocument doc;
+    String json_payload;
+    serializeJson(doc, json_payload);
+
+    HTTPClient https;
+    String url = "https://" + String(supabaseHost) + "/rest/v1/tiltData";
+    
+    if (https.begin(secureClient, url)) {
         https.addHeader("Authorization", "Bearer " + String(supabaseKey));
         https.addHeader("apikey", String(supabaseKey));
         https.addHeader("Content-Type", "application/json");
