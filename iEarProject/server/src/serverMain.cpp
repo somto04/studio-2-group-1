@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <Arduino.h>
 #include "WiFi.h"
 #include <WebServer.h>      
 #include <WiFiClient.h>   
@@ -19,10 +18,10 @@ const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
 const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
 const char* dataFeedPath = "group1SLS/feeds/data";
+const char* localisationFeedPath = "group1SLS/feeds/localisation";
+const char* busynessFeedPath = "group1SLS/feeds/busyness";
 
 //Supabase stuff
-const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
-const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
 const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
@@ -34,7 +33,8 @@ void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendToDB(String);
-void sendToDB(String);
+void sendLocalisationToDB(String);
+void sendBusynessToDB(String);
 
 void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
@@ -53,18 +53,38 @@ void loop(){
     delay(10);
 }
 
-void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    Serial.print("Data updated on Adafruit Feed: ");
-    
+void mqttCallback(char* topic, byte* payload, unsigned int length)
+{
     String message = "";
-    for (unsigned int i = 0; i < length; i++) {
+
+    for (unsigned int i = 0; i < length; i++)
+    {
         message += (char)payload[i];
     }
 
-    Serial.print("Data fetched from Adafruit: ");
-    Serial.println(message);
+    Serial.println("\nAdafruit IO message received");
+    Serial.println("Topic: " + String(topic));
+    Serial.println("Payload: " + message);
 
-    sendToDB(message);
+    if (strcmp(topic, dataFeedPath) == 0)
+    {
+        Serial.println("Processing environmental data...");
+        sendToDB(message);
+    }
+    else if (strcmp(topic, localisationFeedPath) == 0)
+    {
+        Serial.println("Processing localisation data...");
+        sendLocalisationToDB(message);
+    }
+    else if (strcmp(topic, busynessFeedPath) == 0)
+    {
+        Serial.println("Processing busyness data...");
+        sendBusynessToDB(message);
+    }
+    else
+    {
+        Serial.println("Unknown MQTT feed. Message ignored.");
+    }
 }
 
 //Needs to be changed to include timeout loop
@@ -140,7 +160,10 @@ void reconnectMQTT() {
         if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
 
-            client.subscribe(dataFeedPath); 
+            client.subscribe(dataFeedPath);
+            client.subscribe(localisationFeedPath);
+            client.subscribe(busynessFeedPath);
+            Serial.println("Subscribed to all three Adafruit IO feeds.");
         } else {
             Serial.print("Failed, rc=");
             Serial.print(client.state());
@@ -262,5 +285,84 @@ void sendToDB(String message) {
         https.end();
     } else {
         Serial.println("HTTPS initialization structure failed");
+    }
+}
+
+void sendBusynessToDB(String message)
+{
+    // Read the incoming MQTT JSON
+    JsonDocument incomingDoc;
+    DeserializationError error = deserializeJson(incomingDoc, message);
+
+    if (error)
+    {
+        Serial.println("Invalid busyness JSON.");
+        return;
+    }
+
+    // Check that the classification exists
+    if (incomingDoc["busyness"].isNull())
+    {
+        Serial.println("Busyness message is missing its classification.");
+        return;
+    }
+
+    String classification = incomingDoc["busyness"].as<String>();
+
+    Serial.println("Busyness classification: " + classification);
+
+    // Prepare the Supabase row
+    JsonDocument insertDoc;
+    insertDoc["busyness_rating"] = classification;
+
+    String jsonPayload;
+    serializeJson(insertDoc, jsonPayload);
+
+    // Connect to Supabase
+    WiFiClientSecure secureClient;
+    secureClient.setInsecure();
+
+    HTTPClient https;
+
+    String busynessUrl = "https://" + String(supabaseHost) + "/rest/v1/busyness";
+
+    if (https.begin(secureClient, busynessUrl))
+    {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Prefer", "return=minimal");
+
+        Serial.println("Sending busyness to Supabase:");
+        Serial.println(jsonPayload);
+
+        int responseCode = https.POST(jsonPayload);
+
+        if (responseCode > 0)
+        {
+            Serial.print("Busyness insert HTTP code: ");
+            Serial.println(responseCode);
+
+            if (responseCode >= 200 && responseCode < 300)
+            {
+                Serial.println("Busyness successfully saved to Supabase.");
+            }
+            else
+            {
+                Serial.println("Supabase rejected the busyness insert:");
+                Serial.println(https.getString());
+            }
+        }
+        else
+        {
+            Serial.println("Busyness request failed: " +
+                           https.errorToString(responseCode));
+        }
+
+        https.end();
+    }
+    else
+    {
+        Serial.println("Could not initialize busyness HTTPS request.");
     }
 }
