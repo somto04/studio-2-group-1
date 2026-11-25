@@ -1,14 +1,15 @@
 #include <Arduino.h>
 #include <Arduino.h>
 #include "WiFi.h"
-#include <WebServer.h>      
-#include <WiFiClient.h>   
+#include <WebServer.h>
+#include <WiFiClient.h>
 #include "LEAmDNS.h"
-#include <W5100lwIP.h>   
+#include <W5100lwIP.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <lwip/dhcp.h> 
+#include <lwip/dhcp.h>
 #include <HTTPClient.h>
+#include <math.h>
 
 //configure parameters for Access Point
 const char* ssid = "phone";
@@ -27,6 +28,8 @@ const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
+WiFiClient espClient1;
+PubSubClient client1(espClient1);
 
 //function declarations
 void mqttCallback(char*, byte*, unsigned int);
@@ -41,13 +44,17 @@ void setup(){
 
     client.setServer(mqttBroker, mqttPort);
     client.setCallback(mqttCallback);
+    client1.setServer(mqttBroker, mqttPort);
+    client1.setCallback(mqttCallback);
 }
 
 void loop(){
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
+    if (!client1.connected()) reconnectMQTT();
 
     client.loop();
+    client1.loop();
     delay(10);
 }
 
@@ -65,7 +72,6 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     sendToDB(message);
 }
 
-//Needs to be changed to include timeout loop
 void setupWifi() {
     delay(10);
     Serial.println();

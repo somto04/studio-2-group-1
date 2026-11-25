@@ -15,6 +15,8 @@
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
 
+#define RAD_TO_DEGREES 57.2957795131
+
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
 
@@ -59,17 +61,23 @@ const char* ssid      = "phone";
 const char* password  = "lelelele";
 
 // MQTT Broker Configuration
-const char* mqttServer   = "io.adafruit.com"; 
-const int mqttPort       = 1883;
-const char* mqttUsername = "group1SLS";
-const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+const char* mqttServer      = "io.adafruit.com"; 
+const int mqttPort          = 1883;
+const char* mqttUsername    = "group1SLS";
+const char* mqttKey         = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+const char* mqttUsername1   = "group1SLS1";
+const char* mqttKey1        = "aio_nKMa29LQBn5SgnPcNGqhZUn6MiJG";
 
-const char* dataFeedPath = "styx_2026/feeds/Data";
+const char* dataFeedPath  = "group1SLS/feeds/data";
+const char* fluidFeedPath = "group1SLS1/feeds/fluidLevel";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
+WiFiClient espClient1;
+PubSubClient client1(espClient1);
 
 String sensorData;                     //variable to hold sensor data for posting
+String tiltData;
 
 float  temp, sound;
 unsigned short rgbc[4];
@@ -79,9 +87,16 @@ String SensorNumber = "1"; //Change this to random int generation then .c_str()
 int ZoneNumber = 1; //Going to be found using localisation code
 
 unsigned long int lastPush = 0;
-int pushInterval = 5000; //Push interval (ms)
+int pushInterval = 4000;
+unsigned long int lastTiltPush = 0;
+int tiltPushInterval = 2000;
 
 //initialize gyroscope values
+float gyroRateX = 0.0;
+float gyroRateY = 0.0;
+float gyroRateZ = 0.0;
+float gyroRate = 0.0;
+
 float gyroX = 0.0;
 float gyroY = 0.0;
 float gyroZ = 0.0;
@@ -96,6 +111,7 @@ float prevGyroZ = 0.0;
 SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 
 // Structs for X,Y,Z data
+sfe_lsm_data_t accelData;
 sfe_lsm_data_t gyroData;
 
 //declare the functions implemented in program
@@ -111,6 +127,20 @@ void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
+float getAccAngleX();
+void readIMU();
+void computeTiltAndGyro();
+
+
+
+/*
+
+    EITHER NEED TO SWITCH TO USING A DIFFERENT MQTT BROKER
+                        OR
+USING THE BUTTONS TO CHANGE BETWEEN BASIC SENSOR AND SMART CUP
+
+THIS IS DUE TO MESSAGE RATE AND CONNECTION LIMITS ON ADAFRUIT
+*/
 
 void setup() {
     Serial.begin(115200);
@@ -133,6 +163,7 @@ void setup() {
     initialiseSensors();
 
     client.setServer(mqttServer, mqttPort);
+    client1.setServer(mqttServer, mqttPort);
     
     resetDisplay(0);
     readClimateValues();
@@ -150,7 +181,8 @@ void loop() {
     structureData();
     
     display3DGyroValues(); 
-    display.display();  
+    display.display();
+    computeTiltAndGyro();
 
     sendDataToServer();
     delay(100);
@@ -324,10 +356,10 @@ void readClimateValues() {
         temp = data.temperature - 4.49;
         Serial.print(String(temp) + ", ");
         prev_temp = data.temperature-4.49;
-        display.setCursor(0,0);
-        display.print("Temperature: ");
-        display.print(String(temp));
-        display.println(F("'C"));
+        // display.setCursor(0,0);
+        // display.print("Temperature: ");
+        // display.print(String(temp));
+        // display.println(F("'C"));
       }
     }
 
@@ -336,9 +368,9 @@ void readClimateValues() {
   else // If no data is found
   {
     if (prev_temp){
-        display.print("Temperature: ");
-        display.print(String(prev_temp));
-        display.println(F("'C"));
+        // display.print("Temperature: ");
+        // display.print(String(prev_temp));
+        // display.println(F("'C"));
     }
     else {
         display.setCursor(0,0);
@@ -370,16 +402,16 @@ void readLightMeasurements() {
     Serial.println(rgbc[3]);  
 
     //display light values in OLED display
-    display.setCursor(0,20);
-    display.println(F("Light measurements.."));
-    display.print(F("Red:   "));
-    display.println(String(rgbc[0]));
-    display.print(F("Green: "));
-    display.println(String(rgbc[1]));
-    display.print(F("Blue:  "));
-    display.println(String(rgbc[2]));
-    display.print(F("Clear: "));
-    display.println(String(rgbc[3]));
+    // display.setCursor(0,20);
+    // display.println(F("Light measurements.."));
+    // display.print(F("Red:   "));
+    // display.println(String(rgbc[0]));
+    // display.print(F("Green: "));
+    // display.println(String(rgbc[1]));
+    // display.print(F("Blue:  "));
+    // display.println(String(rgbc[2]));
+    // display.print(F("Clear: "));
+    // display.println(String(rgbc[3]));
 }
 
 //Callback function to process the data from the PDM microphone.
@@ -413,9 +445,9 @@ void getSoundSample() {
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
-        display.setCursor(0, 10);
-        display.print(F("Sound level: "));
-        display.println(rmsValue);
+        // display.setCursor(0, 10);
+        // display.print(F("Sound level: "));
+        // display.println(rmsValue);
     }
 }
 
@@ -437,7 +469,6 @@ void resetDisplay(int cursor) {
   display.setCursor(0,cursor);                 //Start at top-left corner (Col=0, Row=0)
 }
 
-//Needs to be changed to include timeout loop
 void setupWifi() {
     delay(10);
     display.clearDisplay();
@@ -485,8 +516,7 @@ void setupWifi() {
 
 void reconnectMQTT() {
     while (!client.connected()) {
-        Serial.print("Attempting MQTT connection...");
-        
+        Serial.print("1Attempting MQTT connection...");
         if (client.connect(SensorNumber.c_str(), mqttUsername, mqttKey)) {
             Serial.println("Connected to Adafruit");
         } else {
@@ -496,16 +526,107 @@ void reconnectMQTT() {
             delay(5000);
         }
     }
+    while (!client1.connected()) {
+        Serial.print("2Attempting MQTT connection...");
+        if (client1.connect(SensorNumber.c_str(), mqttUsername1, mqttKey1)) {
+            Serial.println("Connected to Adafruit");
+        } else {
+            Serial.print("Failed, rc=");
+            Serial.print(client1.state());
+            Serial.println(" trying again in 5 seconds");
+            delay(5000);
+        }
+    }
 }
 
 void sendDataToServer() {
-    if (millis() - lastPush < pushInterval) return;
+    if (!(millis() - lastPush < pushInterval)) {
+        client.loop();
+        String payload = String(sensorData);
+        payload.trim();
+        client.publish(dataFeedPath, payload.c_str());
+        lastPush = millis();
+    } else if (!(millis() - lastTiltPush < tiltPushInterval)) {
+        client1.loop();
+        String payload = tiltData;
+        Serial.print("Tilt data: ");
+        Serial.println(tiltData);
+        payload.trim();
+        client1.publish(fluidFeedPath, payload.c_str());
+        lastTiltPush = millis();
+    } else {
+        return;
+    }
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
+    if (!client1.connected()) reconnectMQTT();
+}
 
-    client.loop();
-    String payload = String(sensorData);
-    payload.trim();
-    client.publish(dataFeedPath, payload.c_str());
-    lastPush = millis();
+void computeTiltAndGyro() {
+    readIMU();
+    gyroX = gyroData.xData - gOffX;
+    gyroY = gyroData.yData - gOffY;
+    gyroZ = gyroData.zData - gOffZ;
+
+    gyroRateX = (gyroX/131.0)*0.01745329252;
+    gyroRateY = (gyroY/131.0)*0.01745329252;
+    gyroRateZ = (gyroZ/131.0)*0.01745329252;
+
+    gyroRate = sqrt(sq(gyroRateX)+sq(gyroRateX)+sq(gyroRateX));
+
+    float accelAngle = getAccAngleX()*RAD_TO_DEG + 180.0;
+    float radAngle = (PI/180.0)*accelAngle;
+    String angleStr = String(accelAngle, 1);
+    String radStr = String(radAngle,2);
+
+    tiltData = angleStr;
+
+    Serial.print("Tilt Angle: ");
+    Serial.print(angleStr);
+    Serial.print(" deg");
+    Serial.print(" = ");
+    Serial.print(radStr);
+    Serial.println(" radians");
+    
+    Serial.print("GryoX: ");
+    Serial.print(gyroRateX);
+    Serial.print(" GryoY: ");
+    Serial.print(gyroRateY);
+    Serial.print(" GryoZ: ");
+    Serial.print(gyroRateZ);
+    Serial.print(" GryoVector: ");
+    Serial.println(gyroRate);
+
+    display.setCursor(0,0);
+    display.print(F("Tilt angle: "));
+    display.print(angleStr);
+    display.println(F(" deg"));
+    display.print(F("Tilt angle: "));
+    display.print(radStr);
+    display.println(F(" rad"));
+
+    display.setCursor(0,25);
+    display.print(F("GyroX: "));
+    display.println(String(gyroRateX));
+    display.print(F("GyroY: "));
+    display.println(String(gyroRateY));
+    display.print(F("GyroZ: "));
+    display.println(String(gyroRateZ));
+    display.println(F(""));
+    display.print(F("GyroVector: "));
+    display.println(String(gyroRate));
+
+    display.display();
+}
+
+float getAccAngleX() {
+    float ang = atan2(accelData.yData,accelData.zData);
+    return ang;
+}
+
+void readIMU() {
+    if (myLSM.checkStatus()) {
+        myLSM.getAccel(&accelData);
+        myLSM.getGyro(&gyroData);
+    }
 }
