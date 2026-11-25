@@ -177,6 +177,12 @@ void setup() {
 
 void loop() {
     resetDisplay(0);
+    String mode = pressedRed ? "Sensor" : "Cup";
+    display.println("Current mode: " + mode);
+    display.setCursor(0,15);
+    display.println("Press red for Sensor mode");
+    display.setCursor(0,38);
+    display.println("Press black for Cup  mode");
     client.loop();
     if (feedChangePending) {
         noInterrupts();
@@ -185,7 +191,6 @@ void loop() {
         interrupts();
         setDataFeed(redMode ? "data" : "fluidLevel");
     }
-    Serial.println("Loop");
     if (pressedRed) {
         readClimateValues();
         getSoundSample();
@@ -371,27 +376,27 @@ void readClimateValues() {
         temp = data.temperature - 4.49;
         // Serial.print(String(temp) + ", ");
         prev_temp = data.temperature-4.49;
-        display.setCursor(0,0);
-        display.print("Temperature: ");
-        display.print(String(temp));
-        display.println(F("'C"));
+        // display.setCursor(0,0);
+        // display.print("Temperature: ");
+        // display.print(String(temp));
+        // display.println(F("'C"));
       }
     }
 
     while (nFieldsLeft);
   }
-  else // If no data is found
-  {
-    if (prev_temp){
-        display.print("Temperature: ");
-        display.print(String(prev_temp));
-        display.println(F("'C"));
-    }
-    else {
-        display.setCursor(0,0);
-        display.println("Temperature: No data!");
-    }
-  }
+//   else // If no data is found
+//   {
+//     if (prev_temp){
+//         display.print("Temperature: ");
+//         display.print(String(prev_temp));
+//         display.println(F("'C"));
+//     }
+//     else {
+//         display.setCursor(0,0);
+//         display.println("Temperature: No data!");
+//     }
+//   }
 }
 
 void readLightMeasurements() {
@@ -417,16 +422,16 @@ void readLightMeasurements() {
     // Serial.println(rgbc[3]);  
 
     //display light values in OLED display
-    display.setCursor(0,20);
-    display.println(F("Light measurements.."));
-    display.print(F("Red:   "));
-    display.println(String(rgbc[0]));
-    display.print(F("Green: "));
-    display.println(String(rgbc[1]));
-    display.print(F("Blue:  "));
-    display.println(String(rgbc[2]));
-    display.print(F("Clear: "));
-    display.println(String(rgbc[3]));
+    // display.setCursor(0,20);
+    // display.println(F("Light measurements.."));
+    // display.print(F("Red:   "));
+    // display.println(String(rgbc[0]));
+    // display.print(F("Green: "));
+    // display.println(String(rgbc[1]));
+    // display.print(F("Blue:  "));
+    // display.println(String(rgbc[2]));
+    // display.print(F("Clear: "));
+    // display.println(String(rgbc[3]));
 }
 
 //Callback function to process the data from the PDM microphone.
@@ -460,9 +465,9 @@ void getSoundSample() {
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
-        display.setCursor(0, 10);
-        display.print(F("Sound level: "));
-        display.println(rmsValue);
+        // display.setCursor(0, 10);
+        // display.print(F("Sound level: "));
+        // display.println(rmsValue);
     }
 }
 
@@ -608,26 +613,26 @@ void computeTiltAndGyro() {
     // Serial.print(" GryoVector: ");
     // Serial.println(gyroRate);
 
-    display.setCursor(0,0);
-    display.print(F("Tilt angle: "));
-    display.print(angleStr);
-    display.println(F(" deg"));
-    display.print(F("Tilt angle: "));
-    display.print(radStr);
-    display.println(F(" rad"));
+    // display.setCursor(0,0);
+    // display.print(F("Tilt angle: "));
+    // display.print(angleStr);
+    // display.println(F(" deg"));
+    // display.print(F("Tilt angle: "));
+    // display.print(radStr);
+    // display.println(F(" rad"));
 
-    display.setCursor(0,25);
-    display.print(F("GyroX: "));
-    display.println(String(gyroRateX));
-    display.print(F("GyroY: "));
-    display.println(String(gyroRateY));
-    display.print(F("GyroZ: "));
-    display.println(String(gyroRateZ));
-    display.println(F(""));
-    display.print(F("GyroVector: "));
-    display.println(String(gyroRate));
+    // display.setCursor(0,25);
+    // display.print(F("GyroX: "));
+    // display.println(String(gyroRateX));
+    // display.print(F("GyroY: "));
+    // display.println(String(gyroRateY));
+    // display.print(F("GyroZ: "));
+    // display.println(String(gyroRateZ));
+    // display.println(F(""));
+    // display.print(F("GyroVector: "));
+    // display.println(String(gyroRate));
 
-    display.display();
+    // display.display();
 }
 
 float getAccAngleX() {
