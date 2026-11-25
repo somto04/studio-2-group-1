@@ -28,6 +28,13 @@
 #define NEW_GAS_MEAS (BME68X_GASM_VALID_MSK | BME68X_HEAT_STAB_MSK | BME68X_NEW_DATA_MSK)
 #define pin28 28
 
+#define RED_BUTTON 12
+#define BLACK_BUTTON 13
+
+bool pressedRed   = true;
+bool pressedBlack = false;
+bool feedChangePending = false;
+
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 //default number of output channels
@@ -65,16 +72,12 @@ const char* mqttServer      = "io.adafruit.com";
 const int mqttPort          = 1883;
 const char* mqttUsername    = "group1SLS";
 const char* mqttKey         = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
-const char* mqttUsername1   = "group1SLS1";
-const char* mqttKey1        = "aio_nKMa29LQBn5SgnPcNGqhZUn6MiJG";
 
-const char* dataFeedPath  = "group1SLS/feeds/data";
-const char* fluidFeedPath = "group1SLS1/feeds/fluidLevel";
+String dataFeedPath = "group1SLS/feeds/data";
+String mqttClientId;
 
 WiFiClient espClient;
 PubSubClient client(espClient);
-WiFiClient espClient1;
-PubSubClient client1(espClient1);
 
 String sensorData;                     //variable to hold sensor data for posting
 String tiltData;
@@ -83,7 +86,6 @@ float  temp, sound;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-String SensorNumber = "1"; //Change this to random int generation then .c_str()
 int ZoneNumber = 1; //Going to be found using localisation code
 
 unsigned long int lastPush = 0;
@@ -126,25 +128,24 @@ void calibrateGyro();
 void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
-void sendDataToServer();
+void sendClimateData();
+void sendTiltData();
 float getAccAngleX();
 void readIMU();
 void computeTiltAndGyro();
-
-
-
-/*
-
-    EITHER NEED TO SWITCH TO USING A DIFFERENT MQTT BROKER
-                        OR
-USING THE BUTTONS TO CHANGE BETWEEN BASIC SENSOR AND SMART CUP
-
-THIS IS DUE TO MESSAGE RATE AND CONNECTION LIMITS ON ADAFRUIT
-*/
+void redButtonPressed();
+void blackButtonPressed();
+void setDataFeed(String feed);
 
 void setup() {
     Serial.begin(115200);
     Wire.begin();
+
+    pinMode(RED_BUTTON, INPUT);
+    pinMode(BLACK_BUTTON, INPUT);
+
+    attachInterrupt(RED_BUTTON, redButtonPressed, CHANGE);
+    attachInterrupt(BLACK_BUTTON, blackButtonPressed, CHANGE);
     
     Serial.println();
     delay(10);
@@ -160,10 +161,12 @@ void setup() {
     delay(1000);
     display.clearDisplay();
     setupWifi();
+    mqttClientId = WiFi.macAddress();
+    mqttClientId.replace(":", "");
+    mqttClientId = "studio2-" + mqttClientId;
     initialiseSensors();
 
     client.setServer(mqttServer, mqttPort);
-    client1.setServer(mqttServer, mqttPort);
     
     resetDisplay(0);
     readClimateValues();
@@ -174,17 +177,29 @@ void setup() {
 
 void loop() {
     resetDisplay(0);
-    readClimateValues();
-    getSoundSample();
-    readLightMeasurements();
+    client.loop();
+    if (feedChangePending) {
+        noInterrupts();
+        bool redMode = pressedRed;
+        feedChangePending = false;
+        interrupts();
+        setDataFeed(redMode ? "data" : "fluidLevel");
+    }
+    Serial.println("Loop");
+    if (pressedRed) {
+        readClimateValues();
+        getSoundSample();
+        readLightMeasurements();
 
-    structureData();
-    
-    display3DGyroValues(); 
-    display.display();
-    computeTiltAndGyro();
+        structureData();
 
-    sendDataToServer();
+        display3DGyroValues();
+        display.display();
+        sendClimateData();
+    } else {
+        computeTiltAndGyro();
+        sendTiltData();
+    }
     delay(100);
 }
 
@@ -288,19 +303,19 @@ void display3DGyroValues()
     // if there is a substantial different not just a bump
     if (abs(gyroX - prevGyroX) > 300 || abs(gyroY - prevGyroY) > 300 || abs(gyroZ - prevGyroZ) > 300) objectAccessed = true;
 
-    Serial.print("GyroX: ");
-    Serial.print(gyroX);
-    Serial.println(" deg/s");
+    // Serial.print("GyroX: ");
+    // Serial.print(gyroX);
+    // Serial.println(" deg/s");
  
-    Serial.print("GyroY: ");
-    Serial.print(gyroY);
-    Serial.println(" deg/s");
+    // Serial.print("GyroY: ");
+    // Serial.print(gyroY);
+    // Serial.println(" deg/s");
 
-    Serial.print("GyroZ: ");
-    Serial.print(gyroZ);
-    Serial.println(" deg/s");
+    // Serial.print("GyroZ: ");
+    // Serial.print(gyroZ);
+    // Serial.println(" deg/s");
 
-    Serial.println();
+    // Serial.println();
 
     prevGyroX = gyroX;
     prevGyroY = gyroY;
@@ -313,7 +328,7 @@ void calibrateGyro()
   float gTempX = 0.0;
   float gTempY = 0.0;
   float gTempZ = 0.0;
-  int i =0;
+  int i = 0;
 
   display.clearDisplay();                 //clears OLED screen
   display.setTextSize(1);                 //Normal 1:1 pixel scale
@@ -354,12 +369,12 @@ void readClimateValues() {
 
       if (data.status == NEW_GAS_MEAS) {
         temp = data.temperature - 4.49;
-        Serial.print(String(temp) + ", ");
+        // Serial.print(String(temp) + ", ");
         prev_temp = data.temperature-4.49;
-        // display.setCursor(0,0);
-        // display.print("Temperature: ");
-        // display.print(String(temp));
-        // display.println(F("'C"));
+        display.setCursor(0,0);
+        display.print("Temperature: ");
+        display.print(String(temp));
+        display.println(F("'C"));
       }
     }
 
@@ -368,9 +383,9 @@ void readClimateValues() {
   else // If no data is found
   {
     if (prev_temp){
-        // display.print("Temperature: ");
-        // display.print(String(prev_temp));
-        // display.println(F("'C"));
+        display.print("Temperature: ");
+        display.print(String(prev_temp));
+        display.println(F("'C"));
     }
     else {
         display.setCursor(0,0);
@@ -392,26 +407,26 @@ void readLightMeasurements() {
     rgbc[3] = bh1745nuc.clear;
 
     //print light values on the serial monitor
-    Serial.write("Red = ");
-    Serial.print(rgbc[0]);
-    Serial.write(" Green = ");
-    Serial.print(rgbc[1]);
-    Serial.write(" Blue = ");
-    Serial.print(rgbc[2]);
-    Serial.write(" Clear = ");
-    Serial.println(rgbc[3]);  
+    // Serial.write("Red = ");
+    // Serial.print(rgbc[0]);
+    // Serial.write(" Green = ");
+    // Serial.print(rgbc[1]);
+    // Serial.write(" Blue = ");
+    // Serial.print(rgbc[2]);
+    // Serial.write(" Clear = ");
+    // Serial.println(rgbc[3]);  
 
     //display light values in OLED display
-    // display.setCursor(0,20);
-    // display.println(F("Light measurements.."));
-    // display.print(F("Red:   "));
-    // display.println(String(rgbc[0]));
-    // display.print(F("Green: "));
-    // display.println(String(rgbc[1]));
-    // display.print(F("Blue:  "));
-    // display.println(String(rgbc[2]));
-    // display.print(F("Clear: "));
-    // display.println(String(rgbc[3]));
+    display.setCursor(0,20);
+    display.println(F("Light measurements.."));
+    display.print(F("Red:   "));
+    display.println(String(rgbc[0]));
+    display.print(F("Green: "));
+    display.println(String(rgbc[1]));
+    display.print(F("Blue:  "));
+    display.println(String(rgbc[2]));
+    display.print(F("Clear: "));
+    display.println(String(rgbc[3]));
 }
 
 //Callback function to process the data from the PDM microphone.
@@ -445,21 +460,21 @@ void getSoundSample() {
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
-        // display.setCursor(0, 10);
-        // display.print(F("Sound level: "));
-        // display.println(rmsValue);
+        display.setCursor(0, 10);
+        display.print(F("Sound level: "));
+        display.println(rmsValue);
     }
 }
 
 void structureData() {
-  Serial.println("Structuring data request");
+//   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
   sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
 
-  Serial.println("...Information to be posted: "+sensorData);
+//   Serial.println("...Information to be posted: "+sensorData);
 }
 
 void resetDisplay(int cursor) {
@@ -516,8 +531,12 @@ void setupWifi() {
 
 void reconnectMQTT() {
     while (!client.connected()) {
-        Serial.print("1Attempting MQTT connection...");
-        if (client.connect(SensorNumber.c_str(), mqttUsername, mqttKey)) {
+        Serial.print("MQTT disconnected, state=");
+        Serial.print(client.state());
+        Serial.print(", WiFi status=");
+        Serial.println(WiFi.status());
+        Serial.print("Attempting MQTT connection...");
+        if (client.connect(mqttClientId.c_str(), mqttUsername, mqttKey)) {
             Serial.println("Connected to Adafruit");
         } else {
             Serial.print("Failed, rc=");
@@ -526,40 +545,32 @@ void reconnectMQTT() {
             delay(5000);
         }
     }
-    while (!client1.connected()) {
-        Serial.print("2Attempting MQTT connection...");
-        if (client1.connect(SensorNumber.c_str(), mqttUsername1, mqttKey1)) {
-            Serial.println("Connected to Adafruit");
-        } else {
-            Serial.print("Failed, rc=");
-            Serial.print(client1.state());
-            Serial.println(" trying again in 5 seconds");
-            delay(5000);
-        }
+}
+
+void sendClimateData() {
+    if (WiFi.status() != WL_CONNECTED) setupWifi();
+    if (!client.connected()) reconnectMQTT();
+
+    if (millis() - lastPush > pushInterval) {
+        String payload = String(sensorData);
+        payload.trim();
+        client.publish(dataFeedPath.c_str(), payload.c_str());
+        lastPush = millis();
+        Serial.println("Sent sensorData: " + sensorData);
     }
 }
 
-void sendDataToServer() {
-    if (!(millis() - lastPush < pushInterval)) {
-        client.loop();
-        String payload = String(sensorData);
-        payload.trim();
-        client.publish(dataFeedPath, payload.c_str());
-        lastPush = millis();
-    } else if (!(millis() - lastTiltPush < tiltPushInterval)) {
-        client1.loop();
-        String payload = tiltData;
-        Serial.print("Tilt data: ");
-        Serial.println(tiltData);
-        payload.trim();
-        client1.publish(fluidFeedPath, payload.c_str());
-        lastTiltPush = millis();
-    } else {
-        return;
-    }
+void sendTiltData() {
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
-    if (!client1.connected()) reconnectMQTT();
+
+    if (millis() - lastTiltPush > tiltPushInterval) {
+        String payload = String(tiltData);
+        payload.trim();
+        client.publish(dataFeedPath.c_str(), payload.c_str());
+        lastTiltPush = millis();
+        Serial.println("Sent tiltData: " + tiltData);
+    }
 }
 
 void computeTiltAndGyro() {
@@ -581,21 +592,21 @@ void computeTiltAndGyro() {
 
     tiltData = angleStr;
 
-    Serial.print("Tilt Angle: ");
-    Serial.print(angleStr);
-    Serial.print(" deg");
-    Serial.print(" = ");
-    Serial.print(radStr);
-    Serial.println(" radians");
+    // Serial.print("Tilt Angle: ");
+    // Serial.print(angleStr);
+    // Serial.print(" deg");
+    // Serial.print(" = ");
+    // Serial.print(radStr);
+    // Serial.println(" radians");
     
-    Serial.print("GryoX: ");
-    Serial.print(gyroRateX);
-    Serial.print(" GryoY: ");
-    Serial.print(gyroRateY);
-    Serial.print(" GryoZ: ");
-    Serial.print(gyroRateZ);
-    Serial.print(" GryoVector: ");
-    Serial.println(gyroRate);
+    // Serial.print("GryoX: ");
+    // Serial.print(gyroRateX);
+    // Serial.print(" GryoY: ");
+    // Serial.print(gyroRateY);
+    // Serial.print(" GryoZ: ");
+    // Serial.print(gyroRateZ);
+    // Serial.print(" GryoVector: ");
+    // Serial.println(gyroRate);
 
     display.setCursor(0,0);
     display.print(F("Tilt angle: "));
@@ -629,4 +640,27 @@ void readIMU() {
         myLSM.getAccel(&accelData);
         myLSM.getGyro(&gyroData);
     }
+}
+
+//Sensor mode
+void redButtonPressed() {
+    if (!pressedRed) {
+        pressedRed = true;
+        pressedBlack = false;
+        feedChangePending = true;
+    }
+}
+
+//Cup mode
+void blackButtonPressed() {
+    if (!pressedBlack) {
+        pressedRed = false;
+        pressedBlack = true;
+        feedChangePending = true;
+    }
+}
+
+void setDataFeed(String feed) {
+    dataFeedPath = "group1SLS/feeds/" + feed;
+    Serial.println("Set feed path to: " + feed);
 }
