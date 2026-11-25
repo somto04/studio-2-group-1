@@ -35,7 +35,7 @@ PubSubClient client1(espClient1);
 void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
-void sendToDB(String);
+void sendClimateDataToDB(String);
 
 void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
@@ -69,7 +69,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     Serial.print("Data fetched from Adafruit: ");
     Serial.println(message);
 
-    sendToDB(message);
+    sendClimateDataToDB(message);
 }
 
 void setupWifi() {
@@ -147,7 +147,7 @@ void reconnectMQTT() {
     }
 }
 
-void sendToDB(String message) {
+void sendClimateDataToDB(String message) {
     WiFiClientSecure secureClient;
     secureClient.stop();
     secureClient.setInsecure();

@@ -189,7 +189,7 @@ void loop() {
         bool redMode = pressedRed;
         feedChangePending = false;
         interrupts();
-        setDataFeed(redMode ? "data" : "fluidLevel");
+        setDataFeed(redMode ? "data" : "tilt");
     }
     if (pressedRed) {
         readClimateValues();
