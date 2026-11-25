@@ -1,76 +1,41 @@
 #include <Arduino.h>
-#include <Arduino.h>
 #include "WiFi.h"
-#include <WebServer.h>
-#include <WiFiClient.h>
-// use domain name service library to enable you to worksaround changing IP addresses
+#include <WebServer.h>      
+#include <WiFiClient.h>   
 #include "LEAmDNS.h"
-#include <W5100lwIP.h>
+#include <W5100lwIP.h>   
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <lwip/dhcp.h>
+#include <lwip/dhcp.h> 
 #include <HTTPClient.h>
 
-// configure parameters for Access Point
+const char* ssid = "iPhone";
+const char* password = "password";
 
-const char *ssid = "tiolu’s iPhone";
-const char *password = "00000000";
+//Adafruit stuff
+const char* mqttBroker  = "io.adafruit.com";
+const int mqttPort      = 1883;
+const char* ioUsername  = "group1SLS";
+const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
+const char* dataFeedPath = "group1SLS/feeds/data";
+const char* busynessFeedPath = "group1SLS/feeds/busyness";
 
-// Adafruit stuff
-const char *mqttBroker = "io.adafruit.com";
-const int mqttPort = 1883;
-const char *ioUsername = "group1SLS";
-const char *ioKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
-const char *dataFeedPath = "group1SLS/feeds/data";
-const char *localisationFeedPath = "group1SLS/feeds/localisation";
-
-// Supabase stuff
-const char *supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
-const char *supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
+//Supabase stuff
+const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
+const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
 
-int clientCount = 1;
-int zoneCount = 1;
-String configData;
-
-IPAddress local_ip(192, 168, 4, 169); // arbitrary IP address (user-defined IP address).
-                                      // You can change last digit so that it's not the same
-                                      // as other teams, 192,168,4,5; 192,168,4,7; 192,168,4,17; etc. )
-
-IPAddress gateway(192, 168, 4, 169); // same as local_ip
-IPAddress subnet(255, 255, 255, 0);  // keep unchanged
-
-// create a WebServer object on port 80
-WebServer server(80);
-
-String hourlyHistory[24][4];
-
-// function declarations
-void handleRoot();
-void handleNotFound();
-bool ReceivedAnySensor();
-void handleSensors();
-void handleHourlyReport();
-void mqttCallback(char *, byte *, unsigned int);
+//function declarations
+void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendToDB(String);
-void sendLocalisationToDB(String zone);
+void sendBusynessToDB(String);
 
-void setup()
-{
+void setup(){
     Serial.begin(115200); // Serial port for debugging purposes
-
-    // server request commands
-    //   server.on("/", handleRoot);
-    //   server.on("/test", [](){ server.send(200, "text/plain", "The server status is OK"); }); //test the server by giving a status response
-    //   server.on("/sensor", handleSensors);   //associate the handler function to the path, note /sensor only refreshes the data
-    //   server.onNotFound(handleNotFound);     //handle when a client requests an unknown URI for example something other than "/")
-
-    //   Serial.println("HTTP server started");
-    //   server.begin();
 
     setupWifi();
 
@@ -78,15 +43,9 @@ void setup()
     client.setCallback(mqttCallback);
 }
 
-void loop()
-{
-    //   server.handleClient();   //listen for client connections
-    // MDNS.update();
-
-    if (WiFi.status() != WL_CONNECTED)
-        setupWifi();
-    if (!client.connected())
-        reconnectMQTT();
+void loop(){
+    if (WiFi.status() != WL_CONNECTED) setupWifi();
+    if (!client.connected()) reconnectMQTT();
 
     client.loop();
     delay(10);
@@ -208,31 +167,29 @@ void setupWifi()
     Serial.println("");
     Serial.println("WiFi connected.");
     Serial.print("Local IP: ");
+    Serial.println("WiFi connected.");
+    Serial.print("Local IP: ");
     Serial.println(WiFi.localIP());
 }
 
-void reconnectMQTT()
-{
-    while (!client.connected())
-    {
+void reconnectMQTT() {
+    while (!client.connected()) {
         Serial.print("Connecting to Adafruit IO...");
-        const char *serverID = "4";
-
-        if (client.connect(serverID, ioUsername, ioKey))
-        {
+        const char* serverID = "4";
+        
+        if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
 
             client.subscribe(dataFeedPath);
+            client.subscribe(busynessFeedPath);
             client.subscribe(localisationFeedPath);
-        }
-        else
-        {
-            Serial.print("Failed, rc=");
-            Serial.print(client.state());
-            Serial.println(" Retrying in 5 seconds...");
-            delay(5000);
-        }
-    }
+            Serial.println("Subscribed to all three Adafruit IO feeds.");
+        } else {
+          Serial.print("Failed, rc=");
+          Serial.print(client.state());
+          Serial.println(WiFi.localIP());
+          Serial.println(" Retrying in 5 seconds...");
+          delay(5000);
 }
 
 void sendToDB(String message)
@@ -309,6 +266,99 @@ void sendToDB(String message)
             break;
         }
     }
+    if (validZone) {
+        zoneDoc["sensorZone"] = zone.toInt();
+    }
+    String zonePayload;
+    serializeJson(zoneDoc, zonePayload);
+
+    if (!validZone) {
+        Serial.println("Skipping IDs table insert: zone must be a non-empty integer; received '" + zone + "'");
+    } else if (https.begin(secureClient, idsUrl)) {
+        Serial.println("IDs table request: " + zonePayload);
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Prefer", "return=representation");
+        int respCode = https.POST(zonePayload);
+        if (respCode > 0) {
+            String response = https.getString();
+            JsonDocument responseDoc;
+            if (deserializeJson(responseDoc, response) == DeserializationError::Ok &&
+                responseDoc.is<JsonArray>() && responseDoc.size() > 0 &&
+                !responseDoc[0]["id"].isNull()) {
+                doc["id"] = responseDoc[0]["id"];
+                generatedIdReceived = true;
+            }
+            Serial.println("IDs table response: " + response);
+        } else {
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+        https.end();
+    } else {
+        Serial.println("Could not initialize IDs table request");
+    }
+
+    if (!generatedIdReceived) {
+        Serial.println("Skipping ClimateData insert: no generated ID was returned from the IDs table");
+        return;
+    }
+
+    String json_payload;
+    serializeJson(doc, json_payload);
+    String climateUrl = "https://" + String(supabaseHost) + "/rest/v1/ClimateData";
+    if (https.begin(secureClient, climateUrl)) {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Connection", "close");
+        Serial.println("climateData payload: " + json_payload);
+        int respCode = https.POST(json_payload);
+
+        if (respCode > 0) {
+            Serial.print("HTTP Code: ");
+            Serial.println(respCode);
+            Serial.println("Supabase body: " + https.getString());
+        } else {
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+        https.end();
+    } else {
+        Serial.println("HTTPS initialization structure failed");
+    }
+}
+
+void sendBusynessToDB(String message)
+{
+    // Read the incoming MQTT JSON
+    JsonDocument incomingDoc;
+    DeserializationError error = deserializeJson(incomingDoc, message);
+
+    if (error)
+    {
+        Serial.println("Invalid busyness JSON.");
+        return;
+    }
+
+    // Check that the classification exists
+    if (incomingDoc["busyness"].isNull())
+    {
+        Serial.println("Busyness message is missing its classification.");
+        return;
+    }
+
+    String classification = incomingDoc["busyness"].as<String>();
+
+    Serial.println("Busyness classification: " + classification);
+
+    // Prepare the Supabase row
+    JsonDocument insertDoc;
+    insertDoc["busyness_rating"] = classification;
+
+    String jsonPayload;
+    serializeJson(insertDoc, jsonPayload);
+
+    // Connect to Supabase
 
     if (!validZone)
     {
@@ -420,6 +470,47 @@ void sendLocalisationToDB(String zone)
 
     HTTPClient https;
 
+    String busynessUrl = "https://" + String(supabaseHost) + "/rest/v1/busyness";
+
+    if (https.begin(secureClient, busynessUrl))
+    {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Prefer", "return=minimal");
+
+        Serial.println("Sending busyness to Supabase:");
+        Serial.println(jsonPayload);
+
+        int responseCode = https.POST(jsonPayload);
+
+        if (responseCode > 0)
+        {
+            Serial.print("Busyness insert HTTP code: ");
+            Serial.println(responseCode);
+
+            if (responseCode >= 200 && responseCode < 300)
+            {
+                Serial.println("Busyness successfully saved to Supabase.");
+            }
+            else
+            {
+                Serial.println("Supabase rejected the busyness insert:");
+                Serial.println(https.getString());
+            }
+        }
+        else
+        {
+            Serial.println("Busyness request failed: " +
+                           https.errorToString(responseCode));
+        }
+
+        https.end();
+    }
+    else
+    {
+        Serial.println("Could not initialize busyness HTTPS request.");
+    }
     String url = "https://" + String(supabaseHost) + "/rest/v1/LocalisationData";
 
     if (!https.begin(secureClient, url))
