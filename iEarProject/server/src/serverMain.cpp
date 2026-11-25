@@ -18,7 +18,6 @@ const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
 const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
 const char* dataFeedPath = "group1SLS/feeds/data";
-const char* localisationFeedPath = "group1SLS/feeds/localisation";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 
 //Supabase stuff
@@ -33,7 +32,6 @@ void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendToDB(String);
-void sendLocalisationToDB(String);
 void sendBusynessToDB(String);
 
 void setup(){
@@ -70,11 +68,6 @@ void mqttCallback(char* topic, byte* payload, unsigned int length)
     {
         Serial.println("Processing environmental data...");
         sendToDB(message);
-    }
-    else if (strcmp(topic, localisationFeedPath) == 0)
-    {
-        Serial.println("Processing localisation data...");
-        sendLocalisationToDB(message);
     }
     else if (strcmp(topic, busynessFeedPath) == 0)
     {
@@ -161,7 +154,6 @@ void reconnectMQTT() {
             Serial.println("Connected.");
 
             client.subscribe(dataFeedPath);
-            client.subscribe(localisationFeedPath);
             client.subscribe(busynessFeedPath);
             Serial.println("Subscribed to all three Adafruit IO feeds.");
         } else {
