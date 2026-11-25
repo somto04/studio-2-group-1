@@ -871,7 +871,6 @@ void structureData() {
   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
-  sensorData += "&CO2Level=" + String(co2Eqv);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
   sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
