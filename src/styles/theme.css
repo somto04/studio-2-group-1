@@ -1,0 +1,45 @@
+/* B076 shared design tokens */
+
+:root {
+  /* colour palette */
+  --color-background: #F4F1E8;
+  --color-surface: #FCFAF5;
+  --color-primary: #147D60;
+  --color-primary-hover: #10654D;
+  --color-sage: #DCE9DF;
+  --color-text: #25332E;
+  --color-text-muted: #52655B;
+  --color-border: #D8DED5;
+
+  /* status colours */
+  --color-success: #147D60;
+  --color-warning: #946200;
+  --color-error: #B42318;
+  --color-unavailable: #64748B;
+
+  /* Font */
+  --font-heading: 'Space Grotesk', sans-serif;
+  --font-body: 'Inter', sans-serif;
+
+  /* spacing scale */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  /* component appearance */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-card: 0 2px 8px rgba(37, 51, 46, 0.05);
+
+  /* Layout */
+  --content-width: 1280px;
+
+  /* Keyboard accessibility */
+  --focus-ring: #147D60;
+}
