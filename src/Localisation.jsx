@@ -63,74 +63,99 @@ function Localisation() {
         return () => clearInterval(interval);
     }, []);
 
-    return (
-        <main className="page localisation">
-            <div className="location-container">
-                <header className="location-header">
-                    <h1>Live Lab Location</h1>
-                    <p>Track the Pico's current zone.</p>
-                </header>
+   return (
+    <main className="localisation">
+        <header className="location-header">
+            <span className="location-eyebrow">
+                02 / LOCALISATION
+            </span>
 
-                <section
-                    className="location-panel"
-                    aria-label="Lab Location"
-                >
-                    <div className="location-panel-heading">
-                        <div>
-                            <h2>B076 Lab</h2>
-                            <p>Three-zone layout</p>
-                        </div>
+            <h1>Laboratory localisation</h1>
 
-                        <span className="location-live">
-                            {currentZone === null
-                                ? '● Tracking unavailable'
-                                : '● Live tracking'}
-                        </span>
-                    </div>
+            <p>
+                Track the mobile Pico's location and explore
+                its movement between laboratory zones.
+            </p>
+        </header>
 
-                    <div
-                        className="zone-map"
-                        aria-label="Three-zone Lab map"
-                    >
-                        {[1, 2, 3].map((zone) => (
-                            <div
-                                key={zone}
-                                className={`zone ${currentZone === zone
-                                    ? 'zone-active'
-                                    : ''
-                                    }`}
-                            >
-                                <strong>Zone {zone}</strong>
-
-                                {currentZone === zone && (
-                                    <span className="pico-marker">
-                                        ● Pico
-                                    </span>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                </section>
-
-                <div className="location-result" role="status" aria-live="polite">
-                    <span className="location-result-label">
-                        Current location
-                    </span>
-
-                    <span className={`location-status ${currentZone === null
-                            ? 'status-unavailable'
-                            : 'status-located'
-                        }`}>
-                        {currentZone === null
-                            ? 'Unavailable'
-                            : `Zone ${currentZone}`}
-                    </span>
+        <section
+            className="location-container"
+            aria-labelledby="live-location-heading"
+        >
+            <div className="location-panel-heading">
+                <div>
+                    <h2 id="live-location-heading">
+                        Live location
+                    </h2>
+                    <p>B076 laboratory · Three-zone layout</p>
                 </div>
 
+                <span
+                    className={`location-live ${
+                        currentZone === null
+                            ? 'tracking-unavailable'
+                            : 'tracking-active'
+                    }`}
+                >
+                    <span className="tracking-dot" aria-hidden="true" />
+
+                    {currentZone === null
+                        ? 'Tracking unavailable'
+                        : 'Live tracking'}
+                </span>
             </div>
 
-            <MovementHistory />
-        </main>
+            <div
+                className="zone-map"
+                role="group"
+                aria-label="Three-zone laboratory layout"
+            >
+                {[1, 2, 3].map((zone) => (
+                    <div
+                        key={zone}
+                        className={`zone ${
+                            currentZone === zone
+                                ? 'zone-active'
+                                : ''
+                        }`}
+                    >
+                        <strong>Zone {zone}</strong>
+
+                        {currentZone === zone && (
+                            <span className="pico-marker">
+                                ● Pico
+                            </span>
+                        )}
+                    </div>
+                ))}
+            </div>
+
+            <div
+                className="location-result"
+                role="status"
+                aria-live="polite"
+            >
+                <span className="location-result-label">
+                    Current location
+                </span>
+
+                <span
+                    className={`location-status ${
+                        currentZone === null
+                            ? 'status-unavailable'
+                            : 'status-located'
+                    }`}
+                >
+                    {currentZone === null
+                        ? 'Unavailable'
+                        : `Zone ${currentZone}`}
+                </span>
+            </div>
+        </section>
+
+        <MovementHistory />
+
+    </main>
     );
 }
 

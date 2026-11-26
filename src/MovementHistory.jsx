@@ -358,6 +358,7 @@ function MovementHistory() {
                         <i className="legend-dot zone-3" />
                         Zone 3
                     </span>
+
                 </div>
             </div>
 
