@@ -1,0 +1,322 @@
+/* Environmental monitoring page */
+
+.sensors-page {
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: var(--space-xl);
+}
+
+.sensors-header {
+    margin-bottom: var(--space-lg);
+}
+
+.sensors-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    color: var(--color-primary);
+    margin-bottom: var(--space-md);
+}
+
+.sensors-header h1 {
+    font-size: clamp(30px, 4vw, 44px);
+    letter-spacing: -0.04em;
+    margin-bottom: var(--space-sm);
+}
+
+.sensors-description {
+    font-size: 15px;
+    color: var(--color-text-muted);
+}
+
+/* Shared measurement selector */
+
+.measurement-selector {
+    display: inline-flex;
+    gap: var(--space-xs);
+    padding: var(--space-xs);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-lg);
+}
+
+.measurement-selector .measurement-button {
+    background: transparent;
+    color: var(--color-text-muted);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 10px 24px;
+    margin: 0;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: none;
+    cursor: pointer;
+    transition: background 150ms ease;
+}
+
+.measurement-selector .measurement-button:hover {
+    background: var(--color-sage);
+    color: var(--color-text);
+}
+
+.measurement-selector .measurement-button.is-active {
+    background: var(--color-primary);
+    color: white;
+}
+
+@media (max-width: 768px) {
+    .sensors-page {
+        padding: var(--space-md);
+    }
+}
+
+@media (max-width: 480px) {
+    .measurement-selector {
+        display: flex;
+        width: 100%;
+    }
+
+    .measurement-selector .measurement-button {
+        flex: 1;
+        padding: 10px 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .measurement-button {
+        transition: none;
+    }
+}
+
+/* Shared environmental section headings */
+
+.sensor-section {
+    margin-bottom: var(--space-xl);
+}
+
+.sensor-section-heading {
+    margin-bottom: var(--space-md);
+}
+
+.sensor-section-heading h2 {
+    font-size: 24px;
+    margin-bottom: var(--space-xs);
+}
+
+.sensor-section-heading p {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+/* Latest environmental readings */
+
+.latest-readings-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-md);
+}
+
+.latest-reading-card {
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.latest-reading-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
+}
+
+.latest-reading-header h3 {
+    font-size: 16px;
+    margin: 0;
+}
+
+.reading-status {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--color-sage);
+    color: var(--color-text);
+}
+
+.reading-status.is-unavailable {
+    background: var(--color-background);
+    color: var(--color-text-muted);
+}
+
+.latest-reading-value {
+    font-family: var(--font-heading);
+    font-size: 36px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -1px;
+}
+
+.reading-unit {
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--color-text-muted);
+    margin-left: var(--space-sm);
+}
+
+.latest-reading-label {
+    font-size: 14px;
+    color: var(--color-text-muted);
+    margin-top: var(--space-xs);
+}
+
+.latest-reading-footer {
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-md);
+    margin-top: var(--space-lg);
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+@media (max-width: 768px) {
+    .latest-readings-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Environmental chart grid */
+
+.sensor-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-md);
+}
+
+.sensor-chart-card {
+    min-width: 0;
+    padding: var(--space-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.sensor-chart {
+    position: relative;
+    width: 100%;
+    height: 280px;
+}
+
+/* Unavailable chart state */
+
+.sensor-chart-empty {
+    height: 280px;
+    display: flex;
+    flex-direction: column;
+}
+
+.sensor-chart-empty h3 {
+    font-size: 16px;
+    text-align: center;
+    margin: var(--space-sm) 0;
+}
+
+.chart-empty-message {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: var(--space-xs);
+}
+
+.chart-empty-message p {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text);
+}
+
+.chart-empty-message span {
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+/* Responsive chart layout */
+
+@media (max-width: 900px) {
+    .sensor-charts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.historical-range-card {
+    margin-top: var(--space-md);
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.historical-range-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.historical-range-header h3 {
+    font-size: 16px;
+    margin: 0;
+}
+
+.selected-range {
+    background: var(--color-sage);
+    color: var(--color-primary-hover);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+}
+
+.historical-slider {
+    padding: 0 16px 12px;
+}
+
+.historical-slider .MuiSlider-markLabel {
+    font-family: var(--font-body);
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+.historical-slider .MuiSlider-thumb {
+    width: 16px;
+    height: 16px;
+    box-shadow: none;
+}
+
+.historical-slider .MuiSlider-rail {
+    background-color: var(--color-border);
+    opacity: 1;
+}
+
+/* Reduce label overcrowding on smaller screens */
+
+@media (max-width: 768px) {
+    .historical-slider .MuiSlider-markLabel:not(
+        [data-index="0"]
+    ):not([data-index="4"]):not([data-index="9"]) {
+        display: none;
+    }
+}

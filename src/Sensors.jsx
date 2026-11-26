@@ -13,6 +13,7 @@ import {
 import { Line } from 'react-chartjs-2';
 import Slider from '@mui/material/Slider';
 import { supabase } from './supabaseClient.js';
+import './Sensors.css';
 
 ChartJS.register(
   CategoryScale,
@@ -61,6 +62,25 @@ const hourlyHistoryReadings3 = [
 ]]
 */
 
+// Config for environmental measurements
+const measurements = {
+    temperature: {
+        label: 'Temperature',
+        unit: '°C',
+        color: '#147D60'
+    },
+    light: {
+        label: 'Light',
+        unit: 'lux',
+        color: '#147D60'
+    },
+    noise: {
+        label: 'Sound',
+        unit: 'dB',
+        color: '#147D60'
+    }
+};
+
 const timeRanges = [
   { minutes: 1, label: '1 min' },
   { minutes: 5, label: '5 mins' },
@@ -91,13 +111,13 @@ function withinSelectedMinutes(t, selectedMinutes) {
 
 function Sensors() {
   const [readings, setReadings] = useState([]);
-  const [busynessRating, setBusynessRating] = useState('--');
   const [loading, setLoading] = useState(true);
-  const [selectedZone, setSelectedZone] = useState(null);
   const [error, setError] = useState('');
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
   );
+  const [selectedMeasurement, setSelectedMeasurement] =
+    useState('temperature');
 
 useEffect(() => {
   async function fetchReadings() {
@@ -130,28 +150,12 @@ useEffect(() => {
     setLoading(false);
   }
 
-  async function fetchBusyness() {
-    const { data, error: queryError } = await supabase
-      .from('busyness')
-      .select('busyness_rating')
-      .order('timestamp', { ascending: false })
-      .limit(1);
-
-    if (queryError) {
-      setError(queryError.message);
-    } else if (data && data.length > 0) {
-      setBusynessRating(data[0].busyness_rating);
-    }
-  }
-
   // Fetch immediately when the page loads
   fetchReadings();
-  fetchBusyness();
 
   // Refresh both sets of data every 5 seconds
   const refreshInterval = setInterval(() => {
     fetchReadings();
-    fetchBusyness();
   }, 5000);
 
   // Stop refreshing when the component is removed
@@ -215,54 +219,188 @@ useEffect(() => {
     }));
   });
 
-const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
-    zoneReadings[zoneReadings.length - 1] || null
-  );
-
-  const liveReading = selectedZone === null
-    ? null
-    : latestReadingsByZone[selectedZone - 1];
-
-  const data = (zoneReadings) => {
-    const filtered = zoneReadings.filter((reading) =>
-      withinSelectedMinutes(reading.time, selectedMinutes)
+  const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
+      zoneReadings[zoneReadings.length - 1] || null
     );
 
-  return {
-    labels: filtered.map((reading) => createTimeLabel(reading.time)),
-    datasets: [
-      {
-        label: 'Temperature (°C)',
-        data: filtered.map((reading) => reading.temperature),
-        borderColor: '#b91c1c',
-        backgroundColor: '#b91c1c',
-        yAxisID: 'temperature',
-        tension: 0.3,
-        borderDash: [8, 5],
-        pointStyle: 'circle',
-      },
-      {
-        label: 'Noise (dB)',
-        data: filtered.map((reading) => reading.noise),
-        borderColor: '#1d4ed8',
-        backgroundColor: '#1d4ed8',
-        yAxisID: 'noise',
-        tension: 0.3,
-        pointStyle: 'rect',
-      },
-      {
-        label: 'Light (lux)',
-        data: filtered.map((reading) => reading.light),
-        borderColor: '#854d0e',
-        backgroundColor: '#854d0e',
-        yAxisID: 'light',
-        tension: 0.3,
-        borderDash: [2, 4],
-        pointStyle: 'triangle',
-      },
-    ],
+    const activeMeasurement = measurements[selectedMeasurement];
+
+    // Preserve the existing historical time-range filtering
+    const historicalReadingsByZone = readingsByZone.map((zoneReadings) =>
+        zoneReadings.filter((reading) =>
+            withinSelectedMinutes(reading.time, selectedMinutes)
+        )
+    );
+
+    // Validate measurement values without converting missing data to zero
+    function getMeasurementValue(reading) {
+        const value = reading[selectedMeasurement];
+
+        if (
+            value === null ||
+            value === undefined ||
+            value === '' ||
+            !Number.isFinite(Number(value))
+        ) {
+            return null;
+        }
+
+        return Number(value);
+    }
+
+    // Reusable chart data configuration
+    function createChartData(zoneReadings) {
+        return {
+            labels: zoneReadings.map((reading) =>
+                createTimeLabel(reading.time)
+            ),
+            datasets: [
+                {
+                    label: `${activeMeasurement.label} (${activeMeasurement.unit})`,
+                    data: zoneReadings.map(getMeasurementValue),
+                    borderColor: activeMeasurement.color,
+                    backgroundColor: activeMeasurement.color,
+                    borderWidth: 2,
+                    tension: 0,
+                    pointRadius: zoneReadings.length > 30 ? 0 : 3,
+                    pointHoverRadius: 5,
+                    pointHitRadius: 10,
+                    spanGaps: false
+                }
+            ]
+        };
+    }
+
+    // Calculate a shared Y-axis range for all three zones
+    function getSharedScale(zoneGroups) {
+        const values = zoneGroups
+            .flat()
+            .map(getMeasurementValue)
+            .filter((value) => value !== null);
+
+        if (values.length === 0) {
+            return {};
+        }
+
+        const minimum = Math.min(...values);
+        const maximum = Math.max(...values);
+
+        const padding = Math.max(
+            (maximum - minimum) * 0.1,
+            1
+        );
+
+        return {
+            min: Math.floor(minimum - padding),
+            max: Math.ceil(maximum + padding)
+        };
+    }
+
+    const hourlyScale = getSharedScale(hourlyReadingsByZone);
+    const historicalScale = getSharedScale(historicalReadingsByZone);
+
+    // Reusable chart appearance and behaviour
+    function createChartOptions(zone, sharedScale) {
+        return {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Zone ${zone}`,
+                    color: '#25332E',
+                    font: {
+                        family: 'Space Grotesk',
+                        size: 16,
+                        weight: '600'
+                    },
+                    padding: {
+                        bottom: 20
+                    }
+                },
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Time'
+                    },
+                    ticks: {
+                        color: '#52655B',
+                        maxTicksLimit: 5,
+                        maxRotation: 0
+                    },
+                    grid: {
+                        display: false
+                    }
+                },
+                y: {
+                    ...sharedScale,
+                    title: {
+                        display: true,
+                        text: activeMeasurement.unit
+                    },
+                    ticks: {
+                        color: '#52655B',
+                        maxTicksLimit: 6
+                    },
+                    grid: {
+                        color: '#D8DED5'
+                    }
+                }
+            }
+        };
+    }
+
+    /* const data = (zoneReadings) => {
+      const filtered = zoneReadings.filter((reading) =>
+        withinSelectedMinutes(reading.time, selectedMinutes)
+      );
+
+    return {
+      labels: filtered.map((reading) => createTimeLabel(reading.time)),
+      datasets: [
+        {
+          label: 'Temperature (°C)',
+          data: filtered.map((reading) => reading.temperature),
+          borderColor: '#b91c1c',
+          backgroundColor: '#b91c1c',
+          yAxisID: 'temperature',
+          tension: 0.3,
+          borderDash: [8, 5],
+          pointStyle: 'circle',
+        },
+        {
+          label: 'Noise (dB)',
+          data: filtered.map((reading) => reading.noise),
+          borderColor: '#1d4ed8',
+          backgroundColor: '#1d4ed8',
+          yAxisID: 'noise',
+          tension: 0.3,
+          pointStyle: 'rect',
+        },
+        {
+          label: 'Light (lux)',
+          data: filtered.map((reading) => reading.light),
+          borderColor: '#854d0e',
+          backgroundColor: '#854d0e',
+          yAxisID: 'light',
+          tension: 0.3,
+          borderDash: [2, 4],
+          pointStyle: 'triangle',
+        },
+      ],
+    };
   };
-};
+
+  const activeMeasurement = measurements[selectedMeasurement];
 
   const hourlyHistoryData = (hourlyReadings) => ({
   labels: hourlyReadings.map((reading) => createTimeLabel(reading.time)),
@@ -429,78 +567,255 @@ const options = (zone) => ({
         },
       },
     },
-  });
+  }); */
 
  return (
-    <main className="page">
-      <h1>Sensor Dashboard</h1>
-      <p>Historical temperature, noise and light readings.</p>
+      <main className="sensors-page">
+
+          <header className="sensors-header">
+              <p className="sensors-eyebrow">
+                  01 / ENVIRONMENT
+              </p>
+
+              <h1>Environmental monitoring</h1>
+
+              <p className="sensors-description">
+                  Monitor temperature, light and sound across
+                  all three laboratory zones.
+              </p>
+          </header>
+
+          {/* Shared environmental measurement selector */}
+          <div
+              className="measurement-selector"
+              role="group"
+              aria-label="Environmental measurement"
+          >
+              {Object.entries(measurements).map(([key, measurement]) => (
+                  <button
+                      key={key}
+                      type="button"
+                      className={`measurement-button ${
+                          selectedMeasurement === key ? 'is-active' : ''
+                      }`}
+                      aria-pressed={selectedMeasurement === key}
+                      onClick={() => setSelectedMeasurement(key)}
+                  >
+                      {measurement.label}
+                  </button>
+              ))}
+          </div>
+
+          {/* Latest readings across all zones */}
+          <section
+              className="sensor-section"
+              aria-labelledby="latest-readings-heading"
+          >
+              <div className="sensor-section-heading">
+                  <h2 id="latest-readings-heading">
+                      Latest readings
+                  </h2>
+
+                  <p>
+                      {activeMeasurement.label} across all three zones.
+                  </p>
+              </div>
+
+              <div className="latest-readings-grid">
+                  {latestReadingsByZone.map((reading, index) => {
+                      const rawValue = reading?.[selectedMeasurement];
+
+                      const hasValue =
+                          rawValue !== null &&
+                          rawValue !== undefined &&
+                          rawValue !== '' &&
+                          Number.isFinite(Number(rawValue));
+
+                      return (
+                          <article
+                              className="latest-reading-card"
+                              key={index + 1}
+                          >
+                              <div className="latest-reading-header">
+                                  <h3>Zone {index + 1}</h3>
+
+                                  <span className={`reading-status ${
+                                      hasValue ? '' : 'is-unavailable'
+                                  }`}>
+                                      {hasValue ? 'Recorded' : 'Unavailable'}
+                                  </span>
+                              </div>
+
+                              <p className="latest-reading-value">
+                                  {hasValue ? (
+                                      <>
+                                          {Number(rawValue).toFixed(1)}
+                                          <span className="reading-unit">
+                                              {activeMeasurement.unit}
+                                          </span>
+                                      </>
+                                  ) : '—'}
+                              </p>
+
+                              <p className="latest-reading-label">
+                                  {activeMeasurement.label}
+                              </p>
+
+                              <div className="latest-reading-footer">
+                                  {hasValue && reading?.time
+                                      ? `Recorded: ${new Date(
+                                          reading.time
+                                      ).toLocaleString('en-GB')}`
+                                      : 'No reading available'}
+                              </div>
+                          </article>
+                      );
+                  })}
+              </div>
+          </section>
       {loading && <p>Loading readingsâ€¦</p>}
       {error && <p role="alert">Could not load readings: {error}</p>}
 
-      <div className = "dashboard-card">
-        <h3>Current lab status: {busynessRating}</h3>
-      </div>
-
-      <div className = "dashboard-card">
-        <h3>Hourly Readings</h3>
-        <section id = "hourly-history-readings-container" className="card-container">
-          <div className="chart-container" id = "zone1-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[0])} options={HourlyOptions(1)} />
+      <section
+          className="sensor-section"
+          aria-labelledby="hourly-readings-heading"
+      >
+          <div className="sensor-section-heading">
+              <h2 id="hourly-readings-heading">Hourly readings</h2>
+              <p>
+                  Average hourly {activeMeasurement.label.toLowerCase()}
+                  {' '}readings across all three zones.
+              </p>
           </div>
 
-          <div className="chart-container" id = "zone2-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[1])} options={HourlyOptions(2)} />
+          <div
+              id="hourly-history-readings-container"
+              className="sensor-charts-grid"
+          >
+              {hourlyReadingsByZone.map((zoneReadings, index) => (
+                  <article
+                      className="sensor-chart-card"
+                      id={`zone${index + 1}-hourly-history`}
+                      key={index + 1}
+                  >
+                      {zoneReadings.some(
+                          (reading) => getMeasurementValue(reading) !== null
+                      ) ? (
+                          <div className="sensor-chart">
+                              <Line
+                                  data={createChartData(zoneReadings)}
+                                  options={createChartOptions(
+                                      index + 1,
+                                      hourlyScale
+                                  )}
+                                  role="img"
+                                  aria-label={`Zone ${index + 1} hourly ${activeMeasurement.label.toLowerCase()} readings`}
+                              />
+                          </div>
+                      ) : (
+                          <div className="sensor-chart-empty">
+                              <h3>Zone {index + 1}</h3>
+                              <div className="chart-empty-message">
+                                  <p>No data available</p>
+                                  <span>No hourly readings recorded.</span>
+                              </div>
+                          </div>
+                      )}
+                  </article>
+              ))}
+          </div>
+      </section>
+
+      <section
+          className="sensor-section"
+          aria-labelledby="historical-readings-heading"
+      >
+          <div className="sensor-section-heading">
+              <h2 id="historical-readings-heading">
+                  Historical readings
+              </h2>
+              <p>
+                  Explore recorded {activeMeasurement.label.toLowerCase()}
+                  {' '}readings over your selected time range.
+              </p>
           </div>
 
-          <div className="chart-container" id = "zone3-hourly-history">
-            <Line data={hourlyHistoryData(hourlyReadingsByZone[2])} options={HourlyOptions(3)} />
+          <div
+              id="past-readings-container"
+              className="sensor-charts-grid"
+          >
+              {historicalReadingsByZone.map((zoneReadings, index) => (
+                  <article
+                      className="sensor-chart-card"
+                      id={`zone${index + 1}-past-readings`}
+                      key={index + 1}
+                  >
+                      {zoneReadings.some(
+                          (reading) => getMeasurementValue(reading) !== null
+                      ) ? (
+                          <div className="sensor-chart">
+                              <Line
+                                  data={createChartData(zoneReadings)}
+                                  options={createChartOptions(
+                                      index + 1,
+                                      historicalScale
+                                  )}
+                                  id={index === 1
+                                      ? 'historical-chart'
+                                      : undefined}
+                                  role="img"
+                                  aria-label={`Zone ${index + 1} historical ${activeMeasurement.label.toLowerCase()} readings`}
+                              />
+                          </div>
+                      ) : (
+                          <div className="sensor-chart-empty">
+                              <h3>Zone {index + 1}</h3>
+
+                              <div className="chart-empty-message">
+                                  <p>No data available</p>
+                                  <span>
+                                      No readings in the selected time range.
+                                  </span>
+                              </div>
+                          </div>
+                      )}
+                  </article>
+              ))}
           </div>
-        </section>
-      </div>
 
-      <div className = "dashboard-card">
-        <h3>Past Readings</h3>
-        <section id = "past-readings-container" className="card-container">
-          <div className="chart-container" id = "zone1-past-readings">
-            <Line data={data(readingsByZone[0])} options={options(1)} />
+          {/* Historical time-range control */}
+          <div className="historical-range-card">
+              <div className="historical-range-header">
+                  <h3>Time range</h3>
+
+                  <span className="selected-range">
+                      Last {timeRanges[rangeIndex].label}
+                  </span>
+              </div>
+
+              <div className="historical-slider">
+                  <Slider
+                      aria-label="Historical time range"
+                      min={0}
+                      max={timeRanges.length - 1}
+                      value={rangeIndex}
+                      step={null}
+                      valueLabelDisplay="auto"
+                      valueLabelFormat={(value) =>
+                          timeRanges[value].label
+                      }
+                      getAriaValueText={(value) =>
+                          timeRanges[value].label
+                      }
+                      marks={marks}
+                      onChange={(_, value) =>
+                          setSelectedMinutes(timeRanges[value].minutes)
+                      }
+                      sx={{ color: '#147D60' }}
+                  />
+              </div>
           </div>
-
-          <div className="chart-container" id = "zone2-past-readings">
-            <Line data={data(readingsByZone[1])} options={options(2)} id="historical-chart" alt="Historical sensor readings"  />
-          </div>
-
-          <div className="chart-container" id = "zone3-past-readings">
-            <Line data={data(readingsByZone[2])} options={options(3)} />
-          </div>
-
-          <Slider
-          aria-label="Time ranges"
-          min={0}
-          max={timeRanges.length - 1}
-          value={rangeIndex}
-          defaultValue={0}
-          step={null}
-          valueLabelDisplay="auto"
-          marks={marks}
-          onChange={(_, value) => setSelectedMinutes(timeRanges[value].minutes)}
-          sx={{color: '#1d5843'}}
-        />
-        </section>
-      </div>
-
-      <section id = "live-readings" className="dashboard-card">
-        <h3>Live Readings</h3>
-        <div className = "card-container">
-          
-          <div id = "temperature" className = "reading-card" >Temp: {liveReading?.temperature ?? '--'} &deg;C</div>
-          <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
-          <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
-        </div>
-        <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setSelectedZone(1)}>Zone 1</button>
-        <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setSelectedZone(2)}>Zone 2</button>
-        <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setSelectedZone(3)}>Zone 3</button>
-        </section>
+      </section>
     </main>
   );
 }

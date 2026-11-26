@@ -1,15 +1,18 @@
 import './Home.css';
 import BusynessCard from './components/BusynessCard.jsx';
 import NavCard from './components/NavCard.jsx';
+import useBusyness from './hooks/useBusyness.js';
 
 function Home() {
+  const { status, updatedAt } = useBusyness();
+
     return (
         <main className="home-page">
 
             {/* lab introduction */}
             <section className="home-hero" aria-labelledby="hero-heading">
 
-                <div className="hero-content">
+              <div className="hero-content">
 
                     <p className="hero-eyebrow">
                         <span className="eyebrow-line" aria-hidden="true" />
@@ -29,7 +32,7 @@ function Home() {
 
                 </div>
 
-                {/* geometric illustration */}
+                {/* geometric illustration 
                 <div className="hero-visual" aria-hidden="true">
                     <svg viewBox="0 0 320 320" fill="none">
 
@@ -61,10 +64,13 @@ function Home() {
                         <circle cx="160" cy="265" r="5" fill="currentColor" />
 
                     </svg>
-                </div>
+                </div>*/}
 
             </section>
-          <BusynessCard/>
+          <BusynessCard
+              status={status}
+              updatedAt={updatedAt}
+          />
 
           {/* service navigation */}
           <section
