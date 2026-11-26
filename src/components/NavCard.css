@@ -1,0 +1,91 @@
+/* Reusable laboratory service card */
+
+.navigation-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    color: var(--color-text);
+    text-decoration: none;
+    box-shadow: var(--shadow-card);
+    transition:
+        border-color 180ms ease,
+        transform 180ms ease,
+        box-shadow 180ms ease;
+}
+
+.navigation-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.navigation-card-icon {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-md);
+    background: var(--color-sage);
+    color: var(--color-primary);
+}
+
+.navigation-card-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.navigation-card-number {
+    font-family: var(--font-heading);
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.navigation-card h3 {
+    font-size: 20px;
+    margin: 0;
+}
+
+.navigation-card-description {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--color-text-muted);
+    flex-grow: 1;
+}
+
+.navigation-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-primary);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* interactive states */
+
+a.navigation-card:hover {
+    border-color: var(--color-primary);
+    transform: translateY(-3px);
+    box-shadow: 0 6px 16px rgba(37, 51, 46, 0.08);
+}
+
+.navigation-card.is-unavailable .navigation-card-footer {
+    color: var(--color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .navigation-card {
+        transition: none;
+    }
+
+    a.navigation-card:hover {
+        transform: none;
+    }
+}
