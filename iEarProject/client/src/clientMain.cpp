@@ -69,7 +69,8 @@ String finalBusyness = "Waiting";
 float co2Value = 0.0f;
 bool co2Available = false;
 
-const float CO2_OCCUPANCY_THRESHOLD = 800.0f;
+const float CO2_BUSY_THRESHOLD = 800.0f;
+const float CO2_MID_BUSY_THRESHOLD = 400.0f;
 
 //default number of output channels
 static const char channels = 1;
@@ -590,6 +591,7 @@ void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bse
     }
 }
 
+
 void classifyFinalBusyness()
 {
     String newClassification = "Waiting";
@@ -600,19 +602,20 @@ void classifyFinalBusyness()
     }
     else if (busynessLabel == "mid busy")
     {
-        newClassification = "Moderately busy";
+        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy";
+        else newClassification = "Moderately busy";
     }
     else if (busynessLabel == "not busy")
     {
-        if (co2Available && co2Value >= CO2_OCCUPANCY_THRESHOLD)
+        if (co2Available)
         {
-            newClassification = "Quiet but occupied";
-        }
-        else
-        {
-            newClassification = "Not busy";
+            if (co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy but quiet";
+            else if (co2Value >= CO2_MID_BUSY_THRESHOLD) newClassification = "Moderately busy but quiet";
+            else newClassification = "Not busy";
         }
     }
+    else newClassification = "Not busy";
+
 
     if (newClassification != finalBusyness)
     {
