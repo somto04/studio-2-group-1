@@ -5,7 +5,9 @@ import './Navbar.css';
 const navigation = [
     { path: '/', label: 'Home' },
     { path: '/sensors', label: 'Environment' },
-    { path: '/localisation', label: 'Localisation' }
+    { path: '/localisation', label: 'Localisation' },
+    { path: '/objects', label: 'Object Interactions' },
+    { path: '/commentary', label: 'Commentary' }
 ];
 
 function Navbar() {

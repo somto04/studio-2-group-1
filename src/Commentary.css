@@ -1,0 +1,199 @@
+.commentary-page {
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: var(--space-xl);
+}
+
+.commentary-header {
+    margin-bottom: var(--space-xl);
+}
+
+.commentary-eyebrow {
+    display: block;
+    margin-bottom: var(--space-sm);
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+}
+
+.commentary-header h1 {
+    font-size: clamp(32px, 4vw, 44px);
+    margin-bottom: var(--space-sm);
+}
+
+.commentary-header p {
+    color: var(--color-text-muted);
+}
+
+/* SCHEDULE INFO */
+
+.commentary-schedule {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-lg);
+    margin-bottom: var(--space-lg);
+    background: var(--color-sage);
+    border-radius: var(--radius-md);
+}
+
+.commentary-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    background: var(--color-sage);
+    color: var(--color-primary-hover);
+    border-radius: var(--radius-md);
+}
+
+.commentary-icon svg {
+    width: 26px;
+    height: 26px;
+}
+
+.commentary-schedule h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+}
+
+.commentary-schedule p {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+/* COMMENTARY CARDS */
+
+.commentary-card {
+    padding: var(--space-lg);
+    margin-bottom: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.commentary-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+    padding-bottom: var(--space-md);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.commentary-card h2 {
+    margin: 0;
+    font-size: 22px;
+}
+
+.commentary-card-header time {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.commentary-message {
+    padding-top: var(--space-lg);
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* UNAVAILABLE STATE */
+
+.commentary-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    min-height: 220px;
+    padding: var(--space-lg);
+    text-align: center;
+}
+
+.commentary-empty svg {
+    width: 36px;
+    height: 36px;
+    margin-bottom: var(--space-sm);
+    color: var(--color-text-muted);
+}
+
+.commentary-empty h3 {
+    margin: 0;
+}
+
+.commentary-empty p {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+/* TELEGRAM CHANNEL */
+
+.telegram-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-lg);
+}
+
+.telegram-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.telegram-content p {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+.telegram-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 12px 20px;
+    background: var(--color-primary);
+    color: white;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.telegram-link:hover {
+    background: var(--color-primary-hover);
+}
+
+.telegram-unavailable {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+@media (max-width: 768px) {
+    .commentary-page {
+        padding: var(--space-md);
+    }
+
+    .commentary-card,
+    .commentary-schedule {
+        padding: var(--space-md);
+    }
+
+    .telegram-card {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .telegram-link {
+        width: 100%;
+    }
+}

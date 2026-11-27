@@ -2,6 +2,7 @@ import './Home.css';
 import BusynessCard from './components/BusynessCard.jsx';
 import NavCard from './components/NavCard.jsx';
 import useBusyness from './hooks/useBusyness.js';
+import ObjectInteractions from './ObjectInteractions';
 
 function Home() {
   const { status, updatedAt } = useBusyness();
@@ -123,7 +124,6 @@ function Home() {
                       title="Object interactions"
                       description="Explore smart cup activity and intelligent lighting."
                       path="/objects"
-                      available={false}
                       icon={
                           <svg viewBox="0 0 24 24" fill="none"
                               stroke="currentColor" strokeWidth="1.6">
@@ -139,7 +139,6 @@ function Home() {
                       title="Commentary"
                       description="Stay informed with automated laboratory updates."
                       path="/commentary"
-                      available={false}
                       icon={
                           <svg viewBox="0 0 24 24" fill="none"
                               stroke="currentColor" strokeWidth="1.6">
