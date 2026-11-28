@@ -9,7 +9,7 @@
 #include <ArduinoJson.h>
 #include <lwip/dhcp.h>
 #include <HTTPClient.h>
-#include <math.h>
+// #include <cmath>
 
 //configure parameters for Access Point
 const char* ssid = "phone";
@@ -19,17 +19,17 @@ const char* password = "lelelele";
 const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
-const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
-const char* dataFeedPath = "styx_2026/feeds/data";
+const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+String dataFeedPath     = "group1SLS/feeds/data";
 
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
 const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
 
+float prevVolume = 100.0;
+
 WiFiClient espClient;
 PubSubClient client(espClient);
-WiFiClient espClient1;
-PubSubClient client1(espClient1);
 
 //function declarations
 void mqttCallback(char*, byte*, unsigned int);
@@ -37,42 +37,37 @@ void setupWifi();
 void reconnectMQTT();
 void sendClimateDataToDB(String);
 void processTiltData(String);
+void sendTiltDataToDB(String, String);
+void setDataFeed(String);
 
 void setup(){
-    Serial.begin(115200); // Serial port for debugging purposes
+    Serial.begin(115200);
 
     setupWifi();
 
     client.setServer(mqttBroker, mqttPort);
     client.setCallback(mqttCallback);
-    client1.setServer(mqttBroker, mqttPort);
-    client1.setCallback(mqttCallback);
 }
 
 void loop(){
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
-    if (!client1.connected()) reconnectMQTT();
 
     client.loop();
-    client1.loop();
     delay(10);
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
-    Serial.print("Data updated on Adafruit Feed: ");
-    
     String message = "";
     for (unsigned int i = 0; i < length; i++) {
         message += (char)payload[i];
     }
 
-    Serial.print("Data fetched from Adafruit: ");
-    Serial.println(message);
-
-    if (message.indexOf("?") != -1) {
+    if (message.indexOf("?") == -1) {
+        setDataFeed("tilt");
         processTiltData(message);
     } else {
+        setDataFeed("data");
         sendClimateDataToDB(message);
     }    
 }
@@ -141,8 +136,8 @@ void reconnectMQTT() {
         
         if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
-
-            client.subscribe(dataFeedPath); 
+            client.subscribe("group1SLS/feeds/data");
+            client.subscribe("group1SLS/feeds/tilt");
         } else {
             Serial.print("Failed, rc=");
             Serial.print(client.state());
@@ -267,19 +262,54 @@ void sendClimateDataToDB(String message) {
 }
 
 void processTiltData(String tiltData) {
-    float tilt = tiltData.toFloat();
+    if (tiltData == "-1") {
+        prevVolume = 100.0;
+        return;
+    }
 
-    //Process tiltdata and send to db
+    const double pi = std::acos(-1.0);
 
+    float data = tiltData.toFloat();
+    float fixedData = abs(data - 90);
+
+    float angleDeg = fixedData;
+    float angleRad = angleDeg * (pi/180);
+    int height = 15;                //inner cup height in cm
+    int radius = 2.75;              //inner cup radius in cm
+    float vol = 100.0;
+
+    float criticalAngle = (atan(height/(2*radius)));
+
+    if (angleDeg < 36.03) {
+        vol = 100.0;
+    } else if (angleDeg > 90) {
+        vol = 0.0;
+    } else if (0 <= angleRad && angleRad <= criticalAngle) {
+        vol = (15/13)*(100*(1-((radius*tan(angleRad))/height)));
+    } else if (criticalAngle < angleRad && angleRad < 90*(180/pi)) {
+        float u = 1 - (height/(radius*tan(angleRad)));
+        vol = (15/13)*((100/(pi*(1-u))) * ((((2+u*u)/3)*sqrt(1-u*u))-(u*acos(u))));
+    }
+
+    String volumePercentage = String(vol);
+
+    if (vol < prevVolume) {
+        sendTiltDataToDB(String(fixedData), volumePercentage);
+        prevVolume = vol;
+    } else {
+        sendTiltDataToDB(String(fixedData), String(prevVolume));
+    }
 }
 
-void sendTiltDataToDB(int tiltData) {
+void sendTiltDataToDB(String tiltAngle, String fluidLevel) {
     WiFiClientSecure secureClient;
     secureClient.stop();
     secureClient.setInsecure();
     secureClient.setBufferSizes(2048, 1024);
 
     JsonDocument doc;
+    doc["tiltAngle"] = tiltAngle;
+    doc["fluidLevel"] = fluidLevel;
     String json_payload;
     serializeJson(doc, json_payload);
 
@@ -304,4 +334,8 @@ void sendTiltDataToDB(int tiltData) {
     } else {
         Serial.println("HTTPS initialization structure failed");
     }
+}
+
+void setDataFeed(String feed) {
+    dataFeedPath = "group1SLS/feeds/" + feed;
 }

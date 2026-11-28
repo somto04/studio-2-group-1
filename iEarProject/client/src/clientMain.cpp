@@ -34,6 +34,7 @@
 bool pressedRed   = true;
 bool pressedBlack = false;
 bool feedChangePending = false;
+bool refillFlag = false;
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
@@ -88,10 +89,13 @@ bool objectAccessed;
 
 int ZoneNumber = 1; //Going to be found using localisation code
 
-unsigned long int lastPush = 0;
+unsigned long int lastPush = millis();
 int pushInterval = 4000;
-unsigned long int lastTiltPush = 0;
+unsigned long int lastTiltPush = millis();
 int tiltPushInterval = 2000;
+unsigned long int lastRefill = millis();
+int refillCooldown= 2000;
+
 
 //initialize gyroscope values
 float gyroRateX = 0.0;
@@ -129,7 +133,7 @@ void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
 void sendClimateData();
-void sendTiltData();
+void sendTiltData(String);
 float getAccAngleX();
 void readIMU();
 void computeTiltAndGyro();
@@ -180,9 +184,12 @@ void loop() {
     String mode = pressedRed ? "Sensor" : "Cup";
     display.println("Current mode: " + mode);
     display.setCursor(0,15);
-    display.println("Press red for Sensor mode");
-    display.setCursor(0,38);
-    display.println("Press black for Cup  mode");
+    display.println("Red: Sensor mode");
+    display.setCursor(0,30);
+    display.println("Black: Cup mode");
+    display.setCursor(0,45);
+    display.println("Black while in cup   mode: Refill");
+    display.display();
     client.loop();
     if (feedChangePending) {
         noInterrupts();
@@ -203,7 +210,7 @@ void loop() {
         sendClimateData();
     } else {
         computeTiltAndGyro();
-        sendTiltData();
+        sendTiltData(tiltData);
     }
     delay(100);
 }
@@ -565,16 +572,20 @@ void sendClimateData() {
     }
 }
 
-void sendTiltData() {
+void sendTiltData(String data) {
     if (WiFi.status() != WL_CONNECTED) setupWifi();
-    if (!client.connected()) reconnectMQTT();
+    if (!client.connected()) reconnectMQTT();    
 
     if (millis() - lastTiltPush > tiltPushInterval) {
-        String payload = String(tiltData);
+        if (refillFlag) {
+            data = "-1";
+            refillFlag = false;
+        }
+        String payload = String(data);
         payload.trim();
         client.publish(dataFeedPath.c_str(), payload.c_str());
         lastTiltPush = millis();
-        Serial.println("Sent tiltData: " + tiltData);
+        Serial.println("Sent tiltData: " + data);
     }
 }
 
@@ -662,6 +673,11 @@ void blackButtonPressed() {
         pressedRed = false;
         pressedBlack = true;
         feedChangePending = true;
+        lastRefill = millis();
+        return;
+    } else if (millis() - lastRefill > refillCooldown) {
+        refillFlag = true;
+        lastRefill = millis();
     }
 }
 
