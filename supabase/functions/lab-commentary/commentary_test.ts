@@ -23,7 +23,6 @@ function createReading(
         temperatureC: 23.31,
         soundLevel: 44.46,
         lightC: 23,
-        CO2Level: "-1",
         sensorZone: 1,
         timestamp: new Date().toISOString(),
         ...overrides

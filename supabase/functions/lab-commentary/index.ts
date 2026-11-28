@@ -29,7 +29,6 @@ async function fetchClimateReadings(): Promise<ClimateReading[]> {
                 temperatureC,
                 soundLevel,
                 lightC,
-                CO2Level,
                 ids!inner (
                     timestamp,
                     sensorZone
@@ -70,7 +69,6 @@ async function fetchClimateReadings(): Promise<ClimateReading[]> {
             temperatureC: data.temperatureC,
             soundLevel: data.soundLevel,
             lightC: data.lightC,
-            CO2Level: data.CO2Level,
             sensorZone: Number(metadata.sensorZone),
             timestamp: metadata.timestamp
         });

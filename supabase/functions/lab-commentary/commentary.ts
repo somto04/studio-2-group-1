@@ -3,7 +3,6 @@ export interface ClimateReading {
     temperatureC: number | null;
     soundLevel: number;
     lightC: number;
-    CO2Level: string;
     sensorZone: number;
     timestamp: string;
 }
