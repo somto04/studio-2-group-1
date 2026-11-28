@@ -197,3 +197,21 @@
         width: 100%;
     }
 }
+
+.commentary-stale {
+    background: #FFF4DC;
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-md);
+    color: var(--color-warning);
+    padding: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.commentary-stale strong {
+    display: block;
+    margin-bottom: var(--space-xs);
+}
+
+.commentary-stale p {
+    font-size: 0.875rem;
+}

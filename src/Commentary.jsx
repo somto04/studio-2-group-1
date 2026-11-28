@@ -1,9 +1,20 @@
 import './Commentary.css';
+import useCommentary from './hooks/useCommentary';
 
 function Commentary() {
-    const commentary = null;
-    const updatedAt = null;
+    const {
+        commentary,
+        updatedAt,
+        loading,
+        error
+    } = useCommentary();
     const telegramUrl = import.meta.env.VITE_TELEGRAM_CHANNEL_URL;
+
+    // Allow a 5 minute grace period after the scheduled update.
+    const STALE_THRESHOLD_MS = 20 * 60 * 1000;
+
+    const isStale = updatedAt &&
+        Date.now() - new Date(updatedAt).getTime() > STALE_THRESHOLD_MS;
 
     return (
         <main className="commentary-page">
@@ -55,6 +66,16 @@ function Commentary() {
                 aria-labelledby="latest-commentary-heading"
             >
                 <div className="commentary-card-header">
+                    {isStale && (
+                    <div className="commentary-stale" role="status">
+                        <strong>Commentary update delayed</strong>
+                        <p>
+                            The latest update is overdue.
+                            The information below may no longer
+                            reflect current lab conditions.
+                        </p>
+                    </div>
+                )}
                     <h2 id="latest-commentary-heading">
                         Latest commentary
                     </h2>
@@ -66,7 +87,12 @@ function Commentary() {
                     )}
                 </div>
 
-                {commentary ? (
+                {loading ? (
+                    <div className="commentary-empty" role="status">
+                        <h3>Loading commentary</h3>
+                        <p>Retrieving the latest laboratory update.</p>
+                    </div>
+                ) : commentary ? (
                     <div className="commentary-message">
                         {commentary}
                     </div>
@@ -86,8 +112,9 @@ function Commentary() {
                         <h3>Commentary unavailable</h3>
 
                         <p>
-                            The latest laboratory update
-                            is currently unavailable.
+                            {error
+                                ? 'Unable to retrieve the latest lab update.'
+                                : 'No lab commentary is currently available.'}
                         </p>
                     </div>
                 )}

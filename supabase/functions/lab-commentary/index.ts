@@ -114,6 +114,21 @@ Deno.serve(async (request: Request) => {
         // Generate the lab update.
         const commentary = generateCommentary(snapshot);
 
+        // Store the generated commentary for the web interface.
+        const { error: storageError } = await supabase
+            .from("lab_commentary")
+            .insert({
+                message: commentary
+            });
+
+        // Log storage failures without interrupting Telegram delivery.
+        if (storageError) {
+            console.error(
+                "Unable to store commentary:",
+                storageError.message
+            );
+        }
+
         // Deliver the update to Telegram.
         const messageId = await sendTelegramMessage(commentary);
 
