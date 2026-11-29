@@ -35,7 +35,7 @@ PubSubClient client(espClient);
 void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
-void sendClimateDataToDB(String);
+void sendDataToDB(String);
 void processTiltData(String);
 void sendTiltDataToDB(String, String);
 void setDataFeed(String);
@@ -68,7 +68,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         processTiltData(message);
     } else {
         setDataFeed("data");
-        sendClimateDataToDB(message);
+        sendDataToDB(message);
     }    
 }
 
@@ -147,7 +147,7 @@ void reconnectMQTT() {
     }
 }
 
-void sendClimateDataToDB(String message) {
+void sendDataToDB(String message) {
     WiFiClientSecure secureClient;
     secureClient.stop();
     secureClient.setInsecure();
