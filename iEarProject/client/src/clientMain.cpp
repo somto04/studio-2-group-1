@@ -500,7 +500,7 @@ void reconnectMQTT() {
     }
 }
 
-void sendClimateData() {
+void sendDataToServer() {
     if (WiFi.status() != WL_CONNECTED) setupWifi();
     if (!client.connected()) reconnectMQTT();
 
