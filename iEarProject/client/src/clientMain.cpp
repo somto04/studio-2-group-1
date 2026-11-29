@@ -315,20 +315,6 @@ void display3DGyroValues()
     // if there is a substantial different not just a bump
     if (abs(gyroX - prevGyroX) > 300 || abs(gyroY - prevGyroY) > 300 || abs(gyroZ - prevGyroZ) > 300) objectAccessed = true;
 
-    // Serial.print("GyroX: ");
-    // Serial.print(gyroX);
-    // Serial.println(" deg/s");
- 
-    // Serial.print("GyroY: ");
-    // Serial.print(gyroY);
-    // Serial.println(" deg/s");
-
-    // Serial.print("GyroZ: ");
-    // Serial.print(gyroZ);
-    // Serial.println(" deg/s");
-
-    // Serial.println();
-
     prevGyroX = gyroX;
     prevGyroY = gyroY;
     prevGyroZ = gyroZ;
@@ -381,29 +367,12 @@ void readClimateValues() {
 
       if (data.status == NEW_GAS_MEAS) {
         temp = data.temperature - 4.49;
-        // Serial.print(String(temp) + ", ");
         prev_temp = data.temperature-4.49;
-        // display.setCursor(0,0);
-        // display.print("Temperature: ");
-        // display.print(String(temp));
-        // display.println(F("'C"));
       }
     }
 
     while (nFieldsLeft);
   }
-//   else // If no data is found
-//   {
-//     if (prev_temp){
-//         display.print("Temperature: ");
-//         display.print(String(prev_temp));
-//         display.println(F("'C"));
-//     }
-//     else {
-//         display.setCursor(0,0);
-//         display.println("Temperature: No data!");
-//     }
-//   }
 }
 
 void readLightMeasurements() {
@@ -417,28 +386,6 @@ void readLightMeasurements() {
     rgbc[1] = bh1745nuc.green;
     rgbc[2] = bh1745nuc.blue;
     rgbc[3] = bh1745nuc.clear;
-
-    //print light values on the serial monitor
-    // Serial.write("Red = ");
-    // Serial.print(rgbc[0]);
-    // Serial.write(" Green = ");
-    // Serial.print(rgbc[1]);
-    // Serial.write(" Blue = ");
-    // Serial.print(rgbc[2]);
-    // Serial.write(" Clear = ");
-    // Serial.println(rgbc[3]);  
-
-    //display light values in OLED display
-    // display.setCursor(0,20);
-    // display.println(F("Light measurements.."));
-    // display.print(F("Red:   "));
-    // display.println(String(rgbc[0]));
-    // display.print(F("Green: "));
-    // display.println(String(rgbc[1]));
-    // display.print(F("Blue:  "));
-    // display.println(String(rgbc[2]));
-    // display.print(F("Clear: "));
-    // display.println(String(rgbc[3]));
 }
 
 //Callback function to process the data from the PDM microphone.
@@ -472,21 +419,15 @@ void getSoundSample() {
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
-        // display.setCursor(0, 10);
-        // display.print(F("Sound level: "));
-        // display.println(rmsValue);
     }
 }
 
 void structureData() {
-//   Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
-  sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
-
-//   Serial.println("...Information to be posted: "+sensorData);
+  sensorData += "&objectAccessed=" + String(objectAccessed);
 }
 
 void resetDisplay(int cursor) {
@@ -568,7 +509,6 @@ void sendClimateData() {
         payload.trim();
         client.publish(dataFeedPath.c_str(), payload.c_str());
         lastPush = millis();
-        Serial.println("Sent sensorData: " + sensorData);
     }
 }
 
@@ -585,7 +525,6 @@ void sendTiltData(String data) {
         payload.trim();
         client.publish(dataFeedPath.c_str(), payload.c_str());
         lastTiltPush = millis();
-        Serial.println("Sent tiltData: " + data);
     }
 }
 
@@ -607,43 +546,6 @@ void computeTiltAndGyro() {
     String radStr = String(radAngle,2);
 
     tiltData = angleStr;
-
-    // Serial.print("Tilt Angle: ");
-    // Serial.print(angleStr);
-    // Serial.print(" deg");
-    // Serial.print(" = ");
-    // Serial.print(radStr);
-    // Serial.println(" radians");
-    
-    // Serial.print("GryoX: ");
-    // Serial.print(gyroRateX);
-    // Serial.print(" GryoY: ");
-    // Serial.print(gyroRateY);
-    // Serial.print(" GryoZ: ");
-    // Serial.print(gyroRateZ);
-    // Serial.print(" GryoVector: ");
-    // Serial.println(gyroRate);
-
-    // display.setCursor(0,0);
-    // display.print(F("Tilt angle: "));
-    // display.print(angleStr);
-    // display.println(F(" deg"));
-    // display.print(F("Tilt angle: "));
-    // display.print(radStr);
-    // display.println(F(" rad"));
-
-    // display.setCursor(0,25);
-    // display.print(F("GyroX: "));
-    // display.println(String(gyroRateX));
-    // display.print(F("GyroY: "));
-    // display.println(String(gyroRateY));
-    // display.print(F("GyroZ: "));
-    // display.println(String(gyroRateZ));
-    // display.println(F(""));
-    // display.print(F("GyroVector: "));
-    // display.println(String(gyroRate));
-
-    // display.display();
 }
 
 float getAccAngleX() {
