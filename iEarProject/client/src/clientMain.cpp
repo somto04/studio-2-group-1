@@ -43,6 +43,18 @@
 #define NEW_GAS_MEAS (BME68X_GASM_VALID_MSK | BME68X_HEAT_STAB_MSK | BME68X_NEW_DATA_MSK)
 #define pin28 28
 
+// LED control for C4 a)
+// reading; tune these thresholds for the sensor enclosure and room.
+const unsigned short AMBIENT_LIGHT_ON_THRESHOLD = 1000;
+const float SOUND_ON_THRESHOLD = 100.0f;
+const float TILT_ON_ANGLE_DEGREES = 25.0f;
+const int LED_MIN_BRIGHTNESS = 20;
+const int LED_MAX_BRIGHTNESS = 255;
+// Temporary bench-test bypass: set true to require successful BLE localisation.
+const bool LED_REQUIRE_LOCALIZED_ZONE = false;
+const int CONTROLLED_ZONE_COUNT = 3;
+const int controlledZones[CONTROLLED_ZONE_COUNT] = {1, 2, 3};
+
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // Edge Impulse double-buffer audio recording
@@ -119,6 +131,14 @@ Bsec2 envSensor;
 bool bsecReady = false;
 unsigned short rgbc[4];
 bool objectAccessed;
+bool tiltLedEnabled = false;
+float tiltBrightness = 1.0f;
+float rollDegrees = 0.0f;
+bool ledMotionDetected = false;
+bool ledSoundDetected = false;
+bool ledInitialized = false;
+unsigned long lastLedSoundMs = 0;
+unsigned long lastLedDebugMs = 0;
 
 String SensorNumber = "1"; //Change this to random int generation then .c_str()
 int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
@@ -194,6 +214,8 @@ void resetDisplay(int);
 void initialiseSensors();
 void calibrateGyro();
 void display3DGyroValues();
+void updateLedControl();
+bool isControlledZone(int zone);
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
@@ -339,6 +361,16 @@ void publishLocalisation() {
 void setup() {
     Serial.begin(115200);
     Wire.begin();
+    pinMode(pin28, OUTPUT);
+    analogWrite(pin28, LED_MAX_BRIGHTNESS);
+    // The Pico 2 W's built-in status LED is controlled through its wireless chip
+    
+    pinMode(LED_BUILTIN, OUTPUT);
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(300);  // the connected LED should flash at boot. -> tested this and it works :D
+    analogWrite(pin28, 0);
+    digitalWrite(LED_BUILTIN, LOW);
+    ledInitialized = true;
     
     Serial.println();
     delay(10);
@@ -389,6 +421,7 @@ void loop() {
     structureData();
     
     display3DGyroValues(); 
+    updateLedControl();
     display.display();  
 
     sendDataToServer();
@@ -490,8 +523,26 @@ void display3DGyroValues()
     gyroY = gyroData.yData - gOffY;
     gyroZ = gyroData.zData - gOffZ;
 
-    // if there is a substantial different not just a bump
+    // A substantial gyro change is treated as motion for the lighting policy.
     if (abs(gyroX - prevGyroX) > 300 || abs(gyroY - prevGyroY) > 300 || abs(gyroZ - prevGyroZ) > 300) objectAccessed = true;
+    ledMotionDetected = objectAccessed;
+
+    // Use gravity direction from the accelerometer as a stable tilt angle.
+    sfe_lsm_data_t accelData;
+    if (myLSM.getAccel(&accelData)) {
+      const float radiansToDegrees = 57.2957795f;
+      rollDegrees = atan2f(accelData.yData, accelData.zData) * radiansToDegrees;
+      const float absoluteTilt = fabsf(rollDegrees);
+      if (absoluteTilt >= TILT_ON_ANGLE_DEGREES) {
+        tiltLedEnabled = true;
+      } else {
+        tiltLedEnabled = false;
+      }
+      tiltBrightness = constrain(
+          (absoluteTilt - TILT_ON_ANGLE_DEGREES) / (90.0f - TILT_ON_ANGLE_DEGREES),
+          0.0f,
+          1.0f);
+    }
 
     Serial.print("GyroX: ");
     Serial.print(gyroX);
@@ -525,7 +576,7 @@ void calibrateGyro()
   display.setTextColor(SSD1306_WHITE);    //Draw white text
   
   display.setCursor(0,0); 
-  display.println(F("Calibrating gyroscope"));
+  display.println(F("Calibrating gyroscope mackenzie test"));
   display.setCursor(0,20);
   display.println(F("Please wait ...."));
   display.setCursor(0,40); 
@@ -777,6 +828,7 @@ void readLightMeasurements() {
     rgbc[1] = bh1745nuc.green;
     rgbc[2] = bh1745nuc.blue;
     rgbc[3] = bh1745nuc.clear;
+    updateLedControl();
 
     //print light values on the serial monitor
     Serial.write("Red = ");
@@ -863,10 +915,69 @@ void getSoundSample() {
         }
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
+        ledSoundDetected = rmsValue >= SOUND_ON_THRESHOLD;
+        lastLedSoundMs = millis();
         samplesRead = 0;  //clear the read count
         display.setCursor(0, 10);
         display.print(F("Sound level: "));
         display.println(rmsValue);
+    }
+}
+
+bool isControlledZone(int zone) {
+    for (int i = 0; i < CONTROLLED_ZONE_COUNT; ++i) {
+        if (controlledZones[i] == zone) return true;
+    }
+    return false;
+}
+
+void updateLedControl() {
+    if (!ledInitialized) return;
+
+    if (millis() - lastLedSoundMs > 1000) {
+        ledSoundDetected = false;
+    }
+
+    const bool zoneSelected = !LED_REQUIRE_LOCALIZED_ZONE || isControlledZone(ZoneNumber);
+    const bool dimRoom = rgbc[3] < AMBIENT_LIGHT_ON_THRESHOLD;
+    const bool autoTurnOn = dimRoom && (ledMotionDetected || ledSoundDetected);
+    const bool ledOn = zoneSelected && (tiltLedEnabled || autoTurnOn);
+
+    // Ambient light dims the output as the room approaches the configured
+    // turn-on threshold; tilt sets the requested level when tilt is active.
+    int brightness = LED_MAX_BRIGHTNESS;
+    if (dimRoom) {
+        brightness = map(rgbc[3], 0, AMBIENT_LIGHT_ON_THRESHOLD, LED_MAX_BRIGHTNESS, LED_MIN_BRIGHTNESS);
+    } else {
+        brightness = LED_MIN_BRIGHTNESS;
+    }
+    if (tiltLedEnabled) {
+        brightness = (int)(LED_MIN_BRIGHTNESS + tiltBrightness * (brightness - LED_MIN_BRIGHTNESS));
+    }
+
+    analogWrite(pin28, ledOn ? constrain(brightness, 0, LED_MAX_BRIGHTNESS) : 0);
+   
+    digitalWrite(LED_BUILTIN, ledOn ? HIGH : LOW);
+
+    // Report the inputs and final output once per second to help tune thresholds.
+    if (millis() - lastLedDebugMs >= 1000) {
+        lastLedDebugMs = millis();
+        Serial.print("LED zone=");
+        Serial.print(ZoneNumber);
+        Serial.print(" clear=");
+        Serial.print(rgbc[3]);
+        Serial.print(" soundRMS=");
+        Serial.print(sound);
+        Serial.print(" motion=");
+        Serial.print(ledMotionDetected);
+        Serial.print(" tilt=");
+        Serial.print(tiltLedEnabled);
+        Serial.print(" soundTrigger=");
+        Serial.print(ledSoundDetected);
+        Serial.print(" on=");
+        Serial.print(ledOn);
+        Serial.print(" pwm=");
+        Serial.println(ledOn ? constrain(brightness, 0, LED_MAX_BRIGHTNESS) : 0);
     }
 }
 
