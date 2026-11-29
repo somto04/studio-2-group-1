@@ -585,5 +585,7 @@ void blackButtonPressed() {
 
 void setDataFeed(String feed) {
     dataFeedPath = "group1SLS/feeds/" + feed;
-    Serial.println("Set feed path to: " + feed);
+    lastPush = millis();
+    lastRefill = millis();
+    lastTiltPush = millis();
 }
