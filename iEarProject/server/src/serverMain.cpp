@@ -17,10 +17,11 @@ const char* password = "lelelele";
 const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
-const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
+const char* ioKey       = "aio_nEqE790clGhfkqz00XUF8pynEbRV"; 
 String dataFeedPath = "group1SLS/feeds/data";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 const char* localisationFeedPath = "group1SLS/feeds/localisation";
+const char* LEDFeedPath = "group1SLS/feeds/leds";
 
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
@@ -41,8 +42,9 @@ void sendTiltDataToDB(String, String);
 void setDataFeed(String);
 void sendBusynessToDB(String);
 void sendLocalisationToDB(String);
+void sendLEDSToDB(String);
 
-void setup(){
+void setup() {
     Serial.begin(115200);
 
     setupWifi();
@@ -61,29 +63,47 @@ void loop(){
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String message = "";
+    Serial.println(topic);
+    String topicStr = String(topic);
 
-    for (unsigned int i = 0; i < length; i++)
-    {
+    for (unsigned int i = 0; i < length; i++) {
         message += (char)payload[i];
     }
 
-    if (strcmp(topic, localisationFeedPath) == 0) {
+    if (topic == String(localisationFeedPath)) {
+        Serial.println("1");
         Serial.print("Localisation zone received: ");
         Serial.println(message);
 
         sendLocalisationToDB(message);
         return;
-    } else if (strcmp(topic, busynessFeedPath) == 0) {
+    }
+    if (topic == String(busynessFeedPath)) {
+        Serial.println("2");
         Serial.print("Busyness data received: ");
         Serial.println(message);
         sendBusynessToDB(message);
-    } else if (message.indexOf("?") == -1) {
-        setDataFeed("tilt");
-        processTiltData(message);
-    } else {
+    }
+    if (topic == String(LEDFeedPath)) {
+        Serial.println("3");
+
+        sendLEDSToDB(message);
+    }
+    
+    if (topic == dataFeedPath) {
+        Serial.println("4");
+
+        if (message.indexOf("?") == -1) {
+            Serial.println("5");
+
+            setDataFeed("tilt");
+            processTiltData(message);
+            return;
+        }
         setDataFeed("data");
         sendToDB(message);
-    }//WARNING: THE ABOVE MIGHT CAUSE ISSUES
+        return;
+    }
 }
 
 void setupWifi()
@@ -143,17 +163,18 @@ void reconnectMQTT() {
         if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
 
-            client.subscribe("group1SLS/feeds/data");
-            client.subscribe("group1SLS/feeds/tilt");
-            client.subscribe(busynessFeedPath);
-            client.subscribe(localisationFeedPath);
-            Serial.println("Subscribed to all four Adafruit IO feeds.");
+            if (client.subscribe("group1SLS/feeds/data")) Serial.println("data");
+            if (client.subscribe("group1SLS/feeds/tilt")) Serial.println("tilt");
+            if (client.subscribe(busynessFeedPath)) Serial.println("busyness");
+            if (client.subscribe(localisationFeedPath)) Serial.println("localisation");
+            if (client.subscribe(LEDFeedPath)) Serial.println("led");
+            Serial.println("Subscribed to all 5 Adafruit IO feeds.");
         } else {
-          Serial.print("Failed, rc=");
-          Serial.print(client.state());
-          Serial.println(WiFi.localIP());
-          Serial.println(" Retrying in 5 seconds...");
-          delay(5000);
+            Serial.print("Failed, rc=");
+            Serial.println(client.state());
+            Serial.println(WiFi.localIP());
+            Serial.println("Retrying in 5 seconds...");
+            delay(5000);
         }
     }
 }
@@ -538,6 +559,89 @@ void sendLocalisationToDB(String zone)
     }
     else
     {
+        Serial.println(https.errorToString(responseCode));
+    }
+
+    https.end();
+}
+
+void sendLEDSToDB(String message) {
+    Serial.println(message);
+    message.trim();
+
+    int firstComma = message.indexOf(',');
+    int secondComma = message.indexOf(',', firstComma + 1);
+
+    if (firstComma == -1 || secondComma == -1)
+    {
+        Serial.println("Invalid LED message. Expected zone,brightness,state.");
+        return;
+    }
+
+    String zone = message.substring(0, firstComma);
+    String brightness = message.substring(firstComma + 1, secondComma);
+    String state = message.substring(secondComma + 1);
+
+    zone.trim();
+    brightness.trim();
+    state.trim();
+
+    if (zone != "0" && zone != "1" && zone != "2" && zone != "3")
+    {
+        Serial.println("Invalid LED zone. Skipping.");
+        return;
+    }
+
+    float brightnessValue = brightness.toFloat();
+    state.toLowerCase();
+    bool ledOn = (state == "on" || state == "1" || state == "true");
+
+    if (brightnessValue < 0 || brightnessValue > 255)
+    {
+        Serial.println("Invalid LED brightness. Skipping.");
+        return;
+    }
+
+    WiFiClientSecure secureClient;
+    secureClient.setInsecure();
+
+    HTTPClient https;
+
+    String url = "https://" + String(supabaseHost) + "/rest/v1/LEDInfo";
+
+    if (!https.begin(secureClient, url))
+    {
+        Serial.println("Supabase connection initialization failed.");
+        return;
+    }
+
+    https.addHeader("apikey", String(supabaseKey));
+    https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+    https.addHeader("Content-Type", "application/json");
+    https.addHeader("Prefer", "return=minimal");
+
+    JsonDocument doc;
+    doc["sensorZone"] = zone.toInt();
+    doc["ledOn"] = ledOn;
+    doc["brightness"] = brightnessValue;
+
+    String payload;
+    serializeJson(doc, payload);
+
+    Serial.println("Sending LED data to Supabase:");
+    Serial.println(payload);
+
+    int responseCode = https.POST(payload);
+
+    Serial.print("LEDInfo Supabase HTTP code: ");
+    Serial.println(responseCode);
+
+    if (responseCode >= 200 && responseCode < 300) {
+        Serial.println("LEDInfo successfully saved.");
+    } else if (responseCode > 0) {
+        Serial.println(https.getString());
+    }
+    else {
         Serial.println(https.errorToString(responseCode));
     }
 

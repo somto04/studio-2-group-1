@@ -118,6 +118,15 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
+bool tiltLedEnabled = false;
+float tiltBrightness = 1.0f;
+float rollDegrees = 0.0f;
+bool ledMotionDetected = false;
+bool ledSoundDetected = false;
+bool ledInitialized = false;
+unsigned long lastLedSoundMs = 0;
+unsigned long lastLedDebugMs = 0;
+
 const char* ssid      = "phone";
 const char* password  = "lelelele";
 
@@ -125,7 +134,7 @@ const char* password  = "lelelele";
 const char* mqttServer   = "io.adafruit.com"; 
 const int mqttPort       = 1883;
 const char* mqttUsername = "group1SLS";
-const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+const char* mqttKey = "aio_nEqE790clGhfkqz00XUF8pynEbRV";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 String dataFeedPath = "group1SLS/feeds/data";
 const char* locationFeedPath = "group1SLS/feeds/localisation";
@@ -147,7 +156,7 @@ String mqttClientId;
 int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
 
 unsigned long int lastPush = millis();
-int pushInterval = 4000;
+int pushInterval = 8000;
 unsigned long int lastTiltPush = millis();
 int tiltPushInterval = 2000;
 unsigned long int lastRefill = millis();
@@ -226,6 +235,8 @@ void resetDisplay(int);
 void initialiseSensors();
 void calibrateGyro();
 void display3DGyroValues();
+void updateLedControl();
+bool isControlledZone(int zone);
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
@@ -378,6 +389,17 @@ void publishLocalisation() {
 void setup() {
     Serial.begin(115200);
     Wire.begin();
+
+    pinMode(pin28, OUTPUT);
+    analogWrite(pin28, LED_MAX_BRIGHTNESS);
+    // The Pico 2 W's built-in status LED is controlled through its wireless chip
+    
+    pinMode(LED_BUILTIN, OUTPUT);
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(300);  // the connected LED should flash at boot. -> tested this and it works :D
+    analogWrite(pin28, 0);
+    digitalWrite(LED_BUILTIN, LOW);
+    ledInitialized = true;
 
     pinMode(RED_BUTTON, INPUT);
     pinMode(BLACK_BUTTON, INPUT);
@@ -577,8 +599,10 @@ void display3DGyroValues()
       tiltBrightness = constrain( // Calculate tilt brightness and clamp it to the permitted range.
           (absoluteTilt - TILT_ON_ANGLE_DEGREES) / (90.0f - TILT_ON_ANGLE_DEGREES), // Scale the angle above the threshold into a 0-to-1 value, reaching 1 at 90 degrees.
           0.0f, 
-          1.0f); // Set the mmin and max allowed brightness scale
+          255.0f); // Set the mmin and max allowed brightness scale
     } // Finish processing this accelerometer reading.
+
+    tiltBrightness *= 100;
 
     prevGyroX = gyroX;
     prevGyroY = gyroY;
@@ -665,19 +689,30 @@ void classifyFinalBusyness()
     }
     else if (busynessLabel == "mid busy")
     {
-        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy";
-        else newClassification = "Moderately busy";
+        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD)
+            newClassification = "Busy";
+        else
+            newClassification = "Moderately busy";
     }
     else if (busynessLabel == "not busy")
     {
-        if (co2Available)
+        if (!co2Available)
         {
-            if (co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy but quiet";
-            else if (co2Value >= CO2_MID_BUSY_THRESHOLD) newClassification = "Moderately busy but quiet";
-            else newClassification = "Not busy";
+            newClassification = "Not busy";
+        }
+        else if (co2Value >= CO2_MID_BUSY_THRESHOLD)
+        {
+            newClassification = "Moderately busy";
+        }
+        else if (co2Value >= CO2_BUSY_THRESHOLD)
+        {
+            newClassification = "Busy but quiet";
+        }
+        else
+        {
+            newClassification = "Not busy";
         }
     }
-    else newClassification = "Not busy";
 
 
     if (newClassification != finalBusyness)
@@ -904,7 +939,66 @@ void getSoundSample() {
         }
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
+        ledSoundDetected = rmsValue >= SOUND_ON_THRESHOLD;
+        lastLedSoundMs = millis();
         samplesRead = 0;  //clear the read count
+    }
+}
+
+bool isControlledZone(int zone) {
+    for (int i = 0; i < CONTROLLED_ZONE_COUNT; ++i) {
+        if (controlledZones[i] == zone) return true;
+    }
+    return false;
+}
+
+void updateLedControl() {
+    if (!ledInitialized) return;
+
+    if (millis() - lastLedSoundMs > 1000) {
+        ledSoundDetected = false;
+    }
+
+    const bool zoneSelected = !LED_REQUIRE_LOCALIZED_ZONE || isControlledZone(ZoneNumber);
+    const bool dimRoom = rgbc[3] < AMBIENT_LIGHT_ON_THRESHOLD;
+    const bool autoTurnOn = dimRoom && (ledMotionDetected || ledSoundDetected);
+    const bool ledOn = zoneSelected && (tiltLedEnabled || autoTurnOn);
+
+    // Ambient light dims the output as the room approaches the configured
+    // turn-on threshold; tilt sets the requested level when tilt is active.
+    int brightness = LED_MAX_BRIGHTNESS;
+    if (dimRoom) {
+        brightness = map(rgbc[3], 0, AMBIENT_LIGHT_ON_THRESHOLD, LED_MAX_BRIGHTNESS, LED_MIN_BRIGHTNESS);
+    } else {
+        brightness = LED_MIN_BRIGHTNESS;
+    }
+    if (tiltLedEnabled) {
+        brightness = (int)(LED_MIN_BRIGHTNESS + tiltBrightness * (brightness - LED_MIN_BRIGHTNESS));
+    }
+
+    analogWrite(pin28, ledOn ? constrain(brightness, 0, LED_MAX_BRIGHTNESS) : 0);
+   
+    digitalWrite(LED_BUILTIN, ledOn ? HIGH : LOW);
+
+    // Report the inputs and final output once per second to help tune thresholds.
+    if (millis() - lastLedDebugMs >= 1000) {
+        lastLedDebugMs = millis();
+        Serial.print("LED zone=");
+        Serial.print(ZoneNumber);
+        Serial.print(" clear=");
+        Serial.print(rgbc[3]);
+        Serial.print(" soundRMS=");
+        Serial.print(sound);
+        Serial.print(" motion=");
+        Serial.print(ledMotionDetected);
+        Serial.print(" tilt=");
+        Serial.print(tiltLedEnabled);
+        Serial.print(" soundTrigger=");
+        Serial.print(ledSoundDetected);
+        Serial.print(" on=");
+        Serial.print(ledOn);
+        Serial.print(" pwm=");
+        Serial.println(ledOn ? constrain(brightness, 0, LED_MAX_BRIGHTNESS) : 0);
     }
 }
 
@@ -1022,6 +1116,11 @@ void sendDataToServer() {
                 Serial.println("Busyness publishing failed.");
             }
         }
+        String zone = String(ZoneNumber);
+        String brightness = String(tiltBrightness);
+        String state = String(tiltLedEnabled);
+        payload = zone + "," + brightness + "," + state;
+        client.publish("group1SLS/feeds/leds", payload.c_str());
         lastPush = millis();
     }
 }
