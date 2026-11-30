@@ -32,6 +32,8 @@
 #error "Invalid model: this Edge Impulse model must use a microphone."
 #endif
 
+#define RAD_TO_DEGREES 57.2957795131
+
 //define PDM mic parameters
 #define BIT_PER_SAMPLE 16
 
@@ -55,6 +57,13 @@ const int LED_MAX_BRIGHTNESS = 255;
 const bool LED_REQUIRE_LOCALIZED_ZONE = true;
 const int CONTROLLED_ZONE_COUNT = 3;
 const int controlledZones[CONTROLLED_ZONE_COUNT] = {1, 2, 3};
+#define RED_BUTTON 12
+#define BLACK_BUTTON 13
+
+bool pressedRed   = true;
+bool pressedBlack = false;
+bool feedChangePending = false;
+bool refillFlag = false;
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
@@ -109,8 +118,8 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
-const char* ssid      = "iPhone";
-const char* password  = "password";
+const char* ssid      = "phone";
+const char* password  = "lelelele";
 
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
@@ -118,13 +127,14 @@ const int mqttPort       = 1883;
 const char* mqttUsername = "group1SLS";
 const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
-const char* dataFeedPath = "group1SLS/feeds/data";
+String dataFeedPath = "group1SLS/feeds/data";
 const char* locationFeedPath = "group1SLS/feeds/localisation";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
 
 String sensorData;                     //variable to hold sensor data for posting
+String tiltData;
 
 float  temp, sound;
 String co2Eqv;
@@ -133,20 +143,28 @@ bool bsecReady = false;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-String SensorNumber = "1"; //Change this to random int generation then .c_str()
+String mqttClientId;
 int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
 
-unsigned long int lastPush = 0;
-int pushInterval = 5000; //Push interval (ms)
+unsigned long int lastPush = millis();
+int pushInterval = 4000;
+unsigned long int lastTiltPush = millis();
+int tiltPushInterval = 2000;
+unsigned long int lastRefill = millis();
+int refillCooldown= 2000;
+
 
 // Prevent continuous retry loops from interrupting BLE scanning.
 const unsigned long WIFI_RETRY_MS = 10000;
 const unsigned long MQTT_RETRY_MS = 5000;
-
-unsigned long lastWiFiAttempt = 0;
 unsigned long lastMQTTAttempt = 0;
 
 //initialize gyroscope values
+float gyroRateX = 0.0;
+float gyroRateY = 0.0;
+float gyroRateZ = 0.0;
+float gyroRate = 0.0;
+
 float gyroX = 0.0;
 float gyroY = 0.0;
 float gyroZ = 0.0;
@@ -161,6 +179,7 @@ float prevGyroZ = 0.0;
 SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 
 // Structs for X,Y,Z data
+sfe_lsm_data_t accelData;
 sfe_lsm_data_t gyroData;
 // UUIDs of  six iBeacons  in B076
 const char* beaconUUIDs[6] = {
@@ -210,6 +229,13 @@ void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
 void sendDataToServer();
+void sendTiltData(String);
+float getAccAngleX();
+void readIMU();
+void computeTiltAndGyro();
+void redButtonPressed();
+void blackButtonPressed();
+void setDataFeed(String feed);
 void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec);
 void checkBsecStatus(Bsec2 bsec);
 void updateLocalisation();
@@ -352,6 +378,12 @@ void publishLocalisation() {
 void setup() {
     Serial.begin(115200);
     Wire.begin();
+
+    pinMode(RED_BUTTON, INPUT);
+    pinMode(BLACK_BUTTON, INPUT);
+
+    attachInterrupt(RED_BUTTON, redButtonPressed, CHANGE);
+    attachInterrupt(BLACK_BUTTON, blackButtonPressed, CHANGE);
     
     Serial.println();
     delay(10);
@@ -367,6 +399,9 @@ void setup() {
     delay(1000);
     display.clearDisplay();
     setupWifi();
+    mqttClientId = WiFi.macAddress();
+    mqttClientId.replace(":", "");
+    mqttClientId = "studio2-" + mqttClientId;
     initialiseSensors();
     initialiseBusyness();
 
@@ -392,22 +427,43 @@ void loop() {
     updateLocalisation();
     
     resetDisplay(0);
-    readClimateValues();
-    getSoundSample();
-    readLightMeasurements();
+    String mode = pressedRed ? "Sensor" : "Cup";
+    display.println("Current mode: " + mode);
+    display.setCursor(0,15);
+    display.println("Red: Sensor mode");
+    display.setCursor(0,30);
+    display.println("Black: Cup mode");
+    display.setCursor(0,45);
+    display.println("Black while in cup   mode: Refill");
+    display.display();
+    client.loop();
+    if (feedChangePending) {
+        noInterrupts();
+        bool redMode = pressedRed;
+        feedChangePending = false;
+        interrupts();
+        setDataFeed(redMode ? "data" : "tilt");
+    }
+    if (pressedRed) {
+        readClimateValues();
+        getSoundSample();
+        readLightMeasurements();
 
-    processBusyness();
-    classifyFinalBusyness();
+        processBusyness();
+        classifyFinalBusyness();
+      
+        structureData();
 
-    structureData();
-    
-    display3DGyroValues(); 
-    display.display();  
-
-    sendDataToServer();
-
-    publishLocalisation();
-
+        display3DGyroValues();
+        display.display();
+      
+        sendDataToServer();
+      
+        publishLocalisation();
+    } else {
+        computeTiltAndGyro();
+        sendTiltData(tiltData);
+    }
     delay(100);
 }
 
@@ -524,20 +580,6 @@ void display3DGyroValues()
           1.0f); // Set the mmin and max allowed brightness scale
     } // Finish processing this accelerometer reading.
 
-    Serial.print("GyroX: ");
-    Serial.print(gyroX);
-    Serial.println(" deg/s");
- 
-    Serial.print("GyroY: ");
-    Serial.print(gyroY);
-    Serial.println(" deg/s");
-
-    Serial.print("GyroZ: ");
-    Serial.print(gyroZ);
-    Serial.println(" deg/s");
-
-    Serial.println();
-
     prevGyroX = gyroX;
     prevGyroY = gyroY;
     prevGyroZ = gyroZ;
@@ -549,7 +591,7 @@ void calibrateGyro()
   float gTempX = 0.0;
   float gTempY = 0.0;
   float gTempZ = 0.0;
-  int i =0;
+  int i = 0;
 
   display.clearDisplay();                 //clears OLED screen
   display.setTextSize(1);                 //Normal 1:1 pixel scale
@@ -585,15 +627,6 @@ void readClimateValues() {
     checkBsecStatus(envSensor);
     bsecReady = false;
   }
-
-  display.setCursor(0,0);
-  if (prev_temp) {
-    display.print("Temperature: ");
-    display.print(String(prev_temp));
-    display.println(F("'C"));
-  } else {
-    display.println("Temperature: No data!");
-  }
 }
 
 void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec){
@@ -621,7 +654,6 @@ void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bse
         }
     }
 }
-
 
 void classifyFinalBusyness()
 {
@@ -808,28 +840,6 @@ void readLightMeasurements() {
     rgbc[1] = bh1745nuc.green;
     rgbc[2] = bh1745nuc.blue;
     rgbc[3] = bh1745nuc.clear;
-
-    //print light values on the serial monitor
-    Serial.write("Red = ");
-    Serial.print(rgbc[0]);
-    Serial.write(" Green = ");
-    Serial.print(rgbc[1]);
-    Serial.write(" Blue = ");
-    Serial.print(rgbc[2]);
-    Serial.write(" Clear = ");
-    Serial.println(rgbc[3]);  
-
-    //display light values in OLED display
-    display.setCursor(0,20);
-    display.println(F("Light measurements.."));
-    display.print(F("Red:   "));
-    display.println(String(rgbc[0]));
-    display.print(F("Green: "));
-    display.println(String(rgbc[1]));
-    display.print(F("Blue:  "));
-    display.println(String(rgbc[2]));
-    display.print(F("Clear: "));
-    display.println(String(rgbc[3]));
 }
 
 //Callback function to process the data from the PDM microphone.
@@ -895,21 +905,15 @@ void getSoundSample() {
         float rmsValue = sqrt((float)sumSquare / samplesRead);
         sound = rmsValue;
         samplesRead = 0;  //clear the read count
-        display.setCursor(0, 10);
-        display.print(F("Sound level: "));
-        display.println(rmsValue);
     }
 }
 
 void structureData() {
-  Serial.println("Structuring data request");
   sensorData = "?zone=" + String(ZoneNumber);
   sensorData += "&temperatureC=" + String(temp);
   sensorData += "&soundLevel=" + String(sound);
   sensorData += "&light=" + String(rgbc[0]) + "," + String(rgbc[1]) + "," + String(rgbc[2]) + "," +  String(rgbc[3]);
-  sensorData += "&objectAccessed=" + String(objectAccessed); //Remove objectAccessed
-
-  Serial.println("...Information to be posted: "+sensorData);
+  sensorData += "&objectAccessed=" + String(objectAccessed);
 }
 
 void resetDisplay(int cursor) {
@@ -919,7 +923,6 @@ void resetDisplay(int cursor) {
   display.setCursor(0,cursor);                 //Start at top-left corner (Col=0, Row=0)
 }
 
-//Needs to be changed to include timeout loop
 void setupWifi() {
     delay(10);
     display.clearDisplay();
@@ -931,14 +934,49 @@ void setupWifi() {
     Serial.print("Connecting to ");
     Serial.println(ssid);
 
+    float wifiTimeout = millis();
+
+    WiFi.disconnect();
+    WiFi.end();
+    delay(2000);
+
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
-    lastWiFiAttempt = millis();
+    while (WiFi.status() != WL_CONNECTED)
+    {
+        delay(500);
+        Serial.print(".");
+        if (millis() - wifiTimeout > 20000) {
+            WiFi.disconnect();
+            WiFi.end();
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(ssid, password);
+            delay(2000);
+            wifiTimeout = millis();
+        }
+    }
+
+    while (WiFi.localIP().toString() == "0.0.0.0")
+    {
+        delay(500);
+        Serial.print(".");
+    }
+
+    IPAddress localIP = WiFi.localIP();
+    IPAddress gateway = WiFi.gatewayIP();
+    IPAddress subnet = WiFi.subnetMask();
+    IPAddress dnsServer(8, 8, 8, 8);
+    WiFi.config(localIP, gateway, subnet, dnsServer);
+    delay(2000);
+
+    Serial.println("");
+    Serial.println("WiFi connected.");
+    Serial.print("Local IP: ");
+    Serial.println(WiFi.localIP());
 
     Serial.println("WiFi connection initiated.");
 }
-
 
 void reconnectMQTT() {
     // Only attempt MQTT when Wi-Fi is available.
@@ -952,7 +990,7 @@ void reconnectMQTT() {
 
     Serial.print("Attempting MQTT connection...");
 
-    if (client.connect(SensorNumber.c_str(), mqttUsername, mqttKey)) {
+    if (client.connect(mqttClientId.c_str(), mqttUsername, mqttKey)) {
         Serial.println("Connected to Adafruit");
 
         // Refresh localisation after reconnecting.
@@ -965,49 +1003,103 @@ void reconnectMQTT() {
 }
 
 void sendDataToServer() {
-    if (millis() - lastPush < pushInterval) return;
+    if (WiFi.status() != WL_CONNECTED) setupWifi();
+    if (!client.connected()) reconnectMQTT();
 
-    if (WiFi.status() != WL_CONNECTED) {
-        if (millis() - lastWiFiAttempt >= WIFI_RETRY_MS) {
-            setupWifi();
+    if (millis() - lastPush > pushInterval) {
+        String payload = String(sensorData);
+        payload.trim();
+        client.publish(dataFeedPath.c_str(), payload.c_str());
+        if (finalBusyness != "Waiting") {
+            String busynessPayload = "{";
+            busynessPayload += "\"busyness\":\"" + finalBusyness + "\",";
+            busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
+            busynessPayload += "}";
+
+            if (client.publish(busynessFeedPath, busynessPayload.c_str())) {
+                Serial.println("Final busyness published: " + finalBusyness);
+            } else {
+                Serial.println("Busyness publishing failed.");
+            }
         }
+        lastPush = millis();
+    }
+}
+
+void sendTiltData(String data) {
+    if (WiFi.status() != WL_CONNECTED) setupWifi();
+    if (!client.connected()) reconnectMQTT();    
+
+    if (millis() - lastTiltPush > tiltPushInterval) {
+        if (refillFlag) {
+            data = "-1";
+            refillFlag = false;
+        }
+        String payload = String(data);
+        payload.trim();
+        client.publish(dataFeedPath.c_str(), payload.c_str());
+        lastTiltPush = millis();
+    }
+}
+
+void computeTiltAndGyro() {
+    readIMU();
+    gyroX = gyroData.xData - gOffX;
+    gyroY = gyroData.yData - gOffY;
+    gyroZ = gyroData.zData - gOffZ;
+
+    gyroRateX = (gyroX/131.0)*0.01745329252;
+    gyroRateY = (gyroY/131.0)*0.01745329252;
+    gyroRateZ = (gyroZ/131.0)*0.01745329252;
+
+    gyroRate = sqrt(sq(gyroRateX)+sq(gyroRateX)+sq(gyroRateX));
+
+    float accelAngle = getAccAngleX()*RAD_TO_DEG + 180.0;
+    float radAngle = (PI/180.0)*accelAngle;
+    String angleStr = String(accelAngle, 1);
+    String radStr = String(radAngle,2);
+
+    tiltData = angleStr;
+}
+
+float getAccAngleX() {
+    float ang = atan2(accelData.yData,accelData.zData);
+    return ang;
+}
+
+void readIMU() {
+    if (myLSM.checkStatus()) {
+        myLSM.getAccel(&accelData);
+        myLSM.getGyro(&gyroData);
+    }
+}
+
+//Sensor mode
+void redButtonPressed() {
+    if (!pressedRed) {
+        pressedRed = true;
+        pressedBlack = false;
+        feedChangePending = true;
+    }
+}
+
+//Cup mode
+void blackButtonPressed() {
+    if (!pressedBlack) {
+        pressedRed = false;
+        pressedBlack = true;
+        feedChangePending = true;
+        lastRefill = millis();
         return;
+    } else if (millis() - lastRefill > refillCooldown) {
+        refillFlag = true;
+        lastRefill = millis();
     }
+}
 
-    if (!client.connected()) {
-        reconnectMQTT();
-    }
-
-    if (!client.connected()) return;
-
-    client.loop();
-
-    // Publish existing sensor information
-    String payload = sensorData;
-    payload.trim();
-
-    if (client.publish(dataFeedPath, payload.c_str())) {
-        Serial.println("Environmental data published.");
-    } else {
-        Serial.println("Environmental MQTT publish failed.");
-    }
-
-   if (finalBusyness != "Waiting")
-    {
-        String busynessPayload = "{";
-        busynessPayload += "\"busyness\":\"" + finalBusyness + "\",";
-        busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
-        busynessPayload += "}";
-
-        if (client.publish(busynessFeedPath, busynessPayload.c_str()))
-        {
-            Serial.println("Final busyness published: " + finalBusyness);
-        }
-        else
-        {
-            Serial.println("Busyness publishing failed.");
-        }
-    }
-
+void setDataFeed(String feed) {
+    dataFeedPath = "group1SLS/feeds/" + feed;
     lastPush = millis();
+    lastRefill = millis();
+    lastTiltPush = millis();
 }
