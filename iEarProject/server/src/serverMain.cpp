@@ -10,14 +10,14 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 
-const char* ssid = "phone";
-const char* password = "lelelele";
+const char* ssid = "iPhone";
+const char* password = "password";
 
 //Adafruit stuff
 const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
-const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
+const char* ioKey       = "aio_XWrv834Kiehqf8156TAoxxC5Ocrf"; 
 String dataFeedPath = "group1SLS/feeds/data";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 const char* localisationFeedPath = "group1SLS/feeds/localisation";

@@ -106,14 +106,14 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
-const char* ssid      = "phone";
-const char* password  = "lelelele";
+const char* ssid      = "iPhone";
+const char* password  = "password";
 
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
 const int mqttPort       = 1883;
 const char* mqttUsername = "group1SLS";
-const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+const char* mqttKey = "aio_XWrv834Kiehqf8156TAoxxC5Ocrf";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 String dataFeedPath = "group1SLS/feeds/data";
 const char* locationFeedPath = "group1SLS/feeds/localisation";
@@ -635,19 +635,30 @@ void classifyFinalBusyness()
     }
     else if (busynessLabel == "mid busy")
     {
-        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy";
-        else newClassification = "Moderately busy";
+        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD)
+            newClassification = "Busy";
+        else
+            newClassification = "Moderately busy";
     }
     else if (busynessLabel == "not busy")
     {
-        if (co2Available)
+        if (!co2Available)
         {
-            if (co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy but quiet";
-            else if (co2Value >= CO2_MID_BUSY_THRESHOLD) newClassification = "Moderately busy but quiet";
-            else newClassification = "Not busy";
+            newClassification = "Not busy";
+        }
+        else if (co2Value >= CO2_MID_BUSY_THRESHOLD)
+        {
+            newClassification = "Moderately busy";
+        }
+        else if (co2Value >= CO2_BUSY_THRESHOLD)
+        {
+            newClassification = "Busy but quiet";
+        }
+        else
+        {
+            newClassification = "Not busy";
         }
     }
-    else newClassification = "Not busy";
 
 
     if (newClassification != finalBusyness)
