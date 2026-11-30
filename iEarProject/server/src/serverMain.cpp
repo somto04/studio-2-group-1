@@ -44,6 +44,8 @@ void sendBusynessToDB(String);
 void sendLocalisationToDB(String);
 void sendLEDSToDB(String);
 
+
+
 void setup() {
     Serial.begin(115200);
 
@@ -78,16 +80,20 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         sendLocalisationToDB(message);
         return;
     }
+
     if (topic == String(busynessFeedPath)) {
         Serial.println("2");
         Serial.print("Busyness data received: ");
         Serial.println(message);
         sendBusynessToDB(message);
+        return;
     }
+
     if (topic == String(LEDFeedPath)) {
         Serial.println("3");
 
         sendLEDSToDB(message);
+        return;
     }
     
     if (topic == String("group1SLS/feeds/data")) {
@@ -96,6 +102,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         sendToDB(message);
         return;
     }
+
     if (topic == String("group1SLS/feeds/tilt")) {
         Serial.println("5");
 
