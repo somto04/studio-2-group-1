@@ -35,7 +35,7 @@ PubSubClient client(espClient);
 void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
-void sendDataToDB(String);
+void sendToDB(String);
 void processTiltData(String);
 void sendTiltDataToDB(String, String);
 void setDataFeed(String);
@@ -68,7 +68,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         processTiltData(message);
     } else {
         setDataFeed("data");
-        sendDataToDB(message);
+        sendToDB(message);
     }    
 }
 
@@ -147,7 +147,7 @@ void reconnectMQTT() {
     }
 }
 
-void sendDataToDB(String message) {
+void sendoDB(String message) {
     WiFiClientSecure secureClient;
     secureClient.stop();
     secureClient.setInsecure();
