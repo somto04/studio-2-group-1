@@ -2,13 +2,18 @@ import './ObjectInteractions.css';
 import SmartCup from './components/SmartCup';
 import DispensingReport from './components/DispensingReport';
 import LightingCard from './components/LightingCard';
+import useSmartCup from './hooks/useSmartCup';
 
 function ObjectInteractions() {
     // Temporary unavailable states until database integration.
-    const angle = null;
-    const fillLevel = null;
-    const deviceStatus = null;
-    const updatedAt = null;
+    const {
+        angle,
+        fillLevel,
+        deviceStatus,
+        updatedAt,
+        loading,
+        error
+    } = useSmartCup();
 
     return (
         <main className="objects-page">
@@ -73,8 +78,12 @@ function ObjectInteractions() {
 
                         <div className="cup-metric">
                             <span>Device status</span>
-                            <strong className="cup-device-status">
-                                {deviceStatus ?? 'Unavailable'}
+                            <strong>
+                                {loading
+                                    ? 'Loading...'
+                                    : error
+                                        ? 'Unavailable'
+                                        : deviceStatus}
                             </strong>
                         </div>
 
@@ -98,7 +107,7 @@ function ObjectInteractions() {
                 aria-labelledby="lighting-heading"
             >
                 <div className="object-section-heading">
-                    <h2 id="lighting-heading">
+                    <h2 id="lightinunsg-heading">
                         Intelligent lighting
                     </h2>
 

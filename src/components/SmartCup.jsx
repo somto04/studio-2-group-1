@@ -13,8 +13,9 @@ function SmartCup({ angle = null, fillLevel = null }) {
         fillLevel >= 0 &&
         fillLevel <= 100;
 
-    // Convert the sensor angle to SVG rotation.
-    const rotation = validAngle ? 180 - angle : 0;
+    /// The server stores tilt relative to the upright position.
+    // 0 degrees is upright and 90 degrees is horizontal.
+    const rotation = validAngle ? angle : 0;
 
     const liquidHeight = validFill
         ? (fillLevel / 100) * 130
