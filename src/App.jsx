@@ -1,28 +1,26 @@
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
-import Home from './Home.jsx' 
-import Sensors from './Sensors.jsx'
-import Localisation from './Localisation.jsx'
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
+import Navbar from './components/Navbar.jsx';
+import Home from './Home.jsx';
+import Sensors from './Sensors.jsx';
+import Localisation from './Localisation.jsx';
+import ObjectInteractions from './ObjectInteractions';
+import Commentary from './Commentary';
 
 function App() {
-  return (
-    <BrowserRouter>
-      <header className="navbar">
+    return (
+        <BrowserRouter>
+            <Navbar />
 
-        <nav aria-label="Main navigation">
-          <NavLink to="/">Home</NavLink>
-          <NavLink to="/sensors">Sensor Data Chart</NavLink>
-          <NavLink to="/localisation">Localisation</NavLink>
-        </nav>
-      </header>
-
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/sensors" element={<Sensors />} />
-        <Route path="/localisation" element={<Localisation />} />
-      </Routes>
-    </BrowserRouter>
-  );
+            <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/sensors" element={<Sensors />} />
+                <Route path="/localisation" element={<Localisation />} />
+                <Route path="/objects" element={<ObjectInteractions />} />
+                <Route path="/commentary" element={<Commentary />} />
+            </Routes>
+        </BrowserRouter>
+    );
 }
 
 export default App;

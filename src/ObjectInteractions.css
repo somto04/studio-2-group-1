@@ -1,0 +1,435 @@
+/* OBJECT INTERACTIONS PAGE */
+
+.objects-page {
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: var(--space-xl);
+}
+
+.objects-header {
+    margin-bottom: var(--space-lg);
+}
+
+.objects-eyebrow {
+    display: block;
+    margin-bottom: var(--space-sm);
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+}
+
+.objects-header h1 {
+    font-size: clamp(30px, 4vw, 44px);
+    margin-bottom: var(--space-sm);
+}
+
+.objects-header p {
+    font-size: 15px;
+    color: var(--color-text-muted);
+}
+
+
+/* SECTION HEADINGS */
+
+.object-section {
+    margin-bottom: var(--space-xl);
+}
+
+.object-section-heading {
+    margin-bottom: var(--space-md);
+}
+
+.object-section-heading h2 {
+    font-size: 24px;
+    margin-bottom: var(--space-xs);
+}
+
+.object-section-heading p {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+
+/* SMART CUP CARD */
+
+.smart-cup-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-lg);
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.smart-cup-visual {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: var(--space-md);
+    background: var(--color-background);
+    border-radius: var(--radius-md);
+}
+
+.smart-cup-svg {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    height: auto;
+}
+
+.cup-rotation {
+    transition: transform 300ms ease;
+}
+
+.cup-visual-caption {
+    font-size: 13px;
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+
+/* SMART CUP METRICS */
+
+.cup-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+}
+
+.cup-metric {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: var(--space-sm);
+    padding: var(--space-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.cup-metric > span {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.cup-metric strong {
+    font-family: var(--font-heading);
+    font-size: 32px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.cup-metric .cup-device-status {
+    font-size: 18px;
+}
+
+.cup-metric .cup-timestamp {
+    font-size: 16px;
+}
+
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+    .objects-page {
+        padding: var(--space-md);
+    }
+
+    .smart-cup-card {
+        grid-template-columns: 1fr;
+        padding: var(--space-md);
+    }
+
+    .cup-metric {
+        padding: var(--space-md);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cup-rotation {
+        transition: none;
+    }
+}
+
+/* DAILY DISPENSING REPORT */
+
+.dispensing-card {
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.dispensing-controls {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.dispensing-date-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.dispensing-date-field label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+}
+
+.dispensing-date-field input {
+    min-height: 44px;
+    padding: 10px 14px;
+    background: var(--color-background);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.dispensing-controls .generate-report-button {
+    min-height: 44px;
+    margin: 0;
+    padding: 10px 20px;
+    background: var(--color-primary);
+    color: white;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.dispensing-controls .generate-report-button:hover {
+    background: var(--color-primary-hover);
+}
+
+.dispensing-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-lg);
+}
+
+.dispensing-summary span {
+    font-size: 14px;
+    color: var(--color-text-muted);
+}
+
+.dispensing-summary strong {
+    font-family: var(--font-heading);
+    font-size: 36px;
+    font-weight: 600;
+}
+
+.dispensing-empty {
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    background: var(--color-background);
+    border-radius: var(--radius-md);
+    text-align: center;
+}
+
+.dispensing-empty h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.dispensing-empty p {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+@media (max-width: 480px) {
+    .dispensing-card {
+        padding: var(--space-md);
+    }
+
+    .dispensing-date-field,
+    .dispensing-controls .generate-report-button {
+        width: 100%;
+    }
+}
+
+/* INTELLIGENT LIGHTING */
+
+.lighting-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-md);
+}
+
+.lighting-card {
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.lighting-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
+}
+
+.lighting-card-header h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.lighting-status {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.lighting-on {
+    background: var(--color-sage);
+    color: var(--color-primary-hover);
+}
+
+.lighting-off {
+    background: var(--color-background);
+    color: var(--color-text-muted);
+}
+
+.lighting-unavailable {
+    background: #F0E8D9;
+    color: #80613B;
+}
+
+.lighting-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: var(--space-lg);
+    background: var(--color-background);
+    color: var(--color-text-muted);
+    border-radius: var(--radius-md);
+}
+
+.lighting-icon svg {
+    width: 32px;
+    height: 32px;
+}
+
+.lighting-icon.light-active {
+    background: var(--color-sage);
+    color: var(--color-primary);
+}
+
+.lighting-brightness {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.lighting-brightness span {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.lighting-brightness strong {
+    font-family: var(--font-heading);
+    font-size: 32px;
+    font-weight: 600;
+}
+
+.brightness-track {
+    height: 6px;
+    margin-top: var(--space-md);
+    background: var(--color-border);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.brightness-fill {
+    height: 100%;
+    background: var(--color-primary);
+    border-radius: inherit;
+    transition: width 200ms ease;
+}
+
+@media (max-width: 768px) {
+    .lighting-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .brightness-fill {
+        transition: none;
+    }
+}
+
+.cup-metric strong {
+    font-size: 1.5rem;
+    line-height: 1.3;
+}
+
+.cup-metric:nth-child(3) strong {
+    font-size: 1.125rem;
+}
+
+.cup-metric .cup-timestamp {
+    font-size: 1rem;
+}
+
+.dispensing-chart {
+    margin-top: var(--space-lg);
+}
+
+.dispensing-chart h3 {
+    margin-bottom: var(--space-xs);
+}
+
+.dispensing-chart p {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.dispensing-chart-container {
+    position: relative;
+    height: 280px;
+    width: 100%;
+    margin-top: var(--space-lg);
+}
+
+.dispensing-note {
+    margin-top: var(--space-md);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.generate-report-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+    .dispensing-chart-container {
+        height: 240px;
+    }
+}
