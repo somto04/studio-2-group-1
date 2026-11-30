@@ -131,7 +131,7 @@ bool bsecReady = false;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-String SensorNumber = "1"; //Change this to random int generation then .c_str()
+String mqttClientId;
 int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
 
 unsigned long int lastPush = millis();
@@ -636,7 +636,6 @@ void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bse
     }
 }
 
-
 void classifyFinalBusyness()
 {
     String newClassification = "Waiting";
@@ -923,7 +922,6 @@ void setupWifi() {
 
     Serial.println("WiFi connection initiated.");
 }
-
 
 void reconnectMQTT() {
     // Only attempt MQTT when Wi-Fi is available.

@@ -67,7 +67,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         message += (char)payload[i];
     }
 
-    if (strcmp(topic, localisationFeedPath) == 0 {
+    if (strcmp(topic, localisationFeedPath) == 0) {
         Serial.print("Localisation zone received: ");
         Serial.println(message);
 
@@ -244,10 +244,6 @@ void sendToDB(String message) {
         return;
     }
 
-    WiFiClientSecure secureClient;
-    secureClient.setInsecure();
-    secureClient.setBufferSizes(2048, 1024);
-
     HTTPClient https;
 
     // First insert the sensor zone into the ids table.
@@ -335,7 +331,6 @@ void sendToDB(String message) {
 
     https.end();
 }
-}
 
 void processTiltData(String tiltData) {
     if (tiltData == "-1") {
@@ -415,6 +410,7 @@ void sendTiltDataToDB(String tiltAngle, String fluidLevel) {
 void setDataFeed(String feed) {
     dataFeedPath = "group1SLS/feeds/" + feed;
 }
+
 void sendBusynessToDB(String message)
 {
     // Parse the incoming MQTT JSON.
