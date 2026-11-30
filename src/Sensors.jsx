@@ -1,4 +1,3 @@
-﻿
 import { useEffect, useState } from 'react';
 import {
   Chart as ChartJS,
@@ -92,46 +91,72 @@ function withinSelectedMinutes(t, selectedMinutes) {
 
 function Sensors() {
   const [readings, setReadings] = useState([]);
-  const [liveReading, setLiveReading] = useState(null);
+  const [busynessRating, setBusynessRating] = useState('--');
   const [loading, setLoading] = useState(true);
+  const [selectedZone, setSelectedZone] = useState(null);
   const [error, setError] = useState('');
   const [selectedMinutes, setSelectedMinutes] = useState(
     timeRanges[timeRanges.length - 1].minutes
   );
 
-  useEffect(() => {
-    async function fetchReadings() {
-      const { data, error: queryError } = await supabase
-        .from('ClimateData')
-        .select(`
-          temperatureC,
-          soundLevel,
-          lightR,
-          lightG,
-          lightB,
-          lightC,
-          objectAccessed,
-          ids (
-            timestamp,
-            sensorZone
-          )
-        `)
-        .order('timestamp', {
-          referencedTable: 'ids',
-          ascending: true,
-        });
+useEffect(() => {
+  async function fetchReadings() {
+    const { data, error: queryError } = await supabase
+      .from('ClimateData')
+      .select(`
+        temperatureC,
+        soundLevel,
+        lightR,
+        lightG,
+        lightB,
+        lightC,
+        objectAccessed,
+        ids (
+          timestamp,
+          sensorZone
+        )
+      `)
+      .order('timestamp', {
+        referencedTable: 'ids',
+        ascending: true,
+      });
 
-      if (queryError) {
-        setError(queryError.message);
-      } else {
-        setReadings(data ?? []);
-      }
-
-      setLoading(false);
+    if (queryError) {
+      setError(queryError.message);
+    } else {
+      setReadings(data ?? []);
     }
 
+    setLoading(false);
+  }
+
+  async function fetchBusyness() {
+    const { data, error: queryError } = await supabase
+      .from('busyness')
+      .select('busyness_rating')
+      .order('timestamp', { ascending: false })
+      .limit(1);
+
+    if (queryError) {
+      setError(queryError.message);
+    } else if (data && data.length > 0) {
+      setBusynessRating(data[0].busyness_rating);
+    }
+  }
+
+  // Fetch immediately when the page loads
+  fetchReadings();
+  fetchBusyness();
+
+  // Refresh both sets of data every 5 seconds
+  const refreshInterval = setInterval(() => {
     fetchReadings();
-  }, []);
+    fetchBusyness();
+  }, 5000);
+
+  // Stop refreshing when the component is removed
+  return () => clearInterval(refreshInterval);
+}, []);
 
   const rangeIndex = timeRanges.findIndex(
     (range) => range.minutes === selectedMinutes
@@ -190,8 +215,13 @@ function Sensors() {
     }));
   });
 
-  const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
-    zoneReadings[zoneReadings.length - 1] || null);
+const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
+    zoneReadings[zoneReadings.length - 1] || null
+  );
+
+  const liveReading = selectedZone === null
+    ? null
+    : latestReadingsByZone[selectedZone - 1];
 
   const data = (zoneReadings) => {
     const filtered = zoneReadings.filter((reading) =>
@@ -409,6 +439,10 @@ const options = (zone) => ({
       {error && <p role="alert">Could not load readings: {error}</p>}
 
       <div className = "dashboard-card">
+        <h3>Current lab status: {busynessRating}</h3>
+      </div>
+
+      <div className = "dashboard-card">
         <h3>Hourly Readings</h3>
         <section id = "hourly-history-readings-container" className="card-container">
           <div className="chart-container" id = "zone1-hourly-history">
@@ -463,9 +497,9 @@ const options = (zone) => ({
           <div id = "noise" className = "reading-card" >Noise: {liveReading?.noise ?? '--'} db </div>
           <div id = "light" className = "reading-card" >Light: {liveReading?.light ?? '--'} lux </div>
         </div>
-        <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setLiveReading(latestReadingsByZone[0])}>Zone 1</button>
-        <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setLiveReading(latestReadingsByZone[1])}>Zone 2</button>
-        <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setLiveReading(latestReadingsByZone[2])}>Zone 3</button>
+        <button id = "zone-1-live-values-button" aria-label = "Show live data for Zone 1" onClick={() => setSelectedZone(1)}>Zone 1</button>
+        <button id = "zone-2-live-values-button" aria-label = "Show live data for Zone 2" onClick={() => setSelectedZone(2)}>Zone 2</button>
+        <button id = "zone-3-live-values-button" aria-label = "Show live data for Zone 3" onClick={() => setSelectedZone(3)}>Zone 3</button>
         </section>
     </main>
   );

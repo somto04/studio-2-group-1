@@ -14,6 +14,23 @@
 #include <string>
 #include <WiFiNTP.h>
 #include <PubSubClient.h>
+#include <BTstackLib.h>
+#include <cmath>
+#include <bsec2.h>
+
+// Edge Impulse configuration
+#define EIDSP_QUANTIZE_FILTERBANK 0
+#define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 2
+
+#include <somto04-pico_inferencing.h>
+
+// Microphone inference slice size
+#define EI_CLASSIFIER_SLICE_SIZE (EI_CLASSIFIER_RAW_SAMPLE_COUNT / EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW)
+
+// Check that the selected model is designed for a microphone
+#if !defined(EI_CLASSIFIER_SENSOR) || EI_CLASSIFIER_SENSOR != EI_CLASSIFIER_SENSOR_MICROPHONE
+#error "Invalid model: this Edge Impulse model must use a microphone."
+#endif
 
 #define RAD_TO_DEGREES 57.2957795131
 
@@ -38,14 +55,41 @@ bool refillFlag = false;
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
+// Edge Impulse double-buffer audio recording
+typedef struct {
+    int16_t *buffers[2];
+    uint8_t buf_select;
+    volatile uint8_t buf_ready;
+    uint32_t buf_count;
+    uint32_t n_samples;
+} inference_t;
+
+static inference_t inference;
+
+static volatile bool record_ready = false;
+
+static bool debug_nn = false;
+
+static int print_results = -EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW;
+
+String busynessLabel = "Waiting";
+float busynessConfidence = 0.0f;
+String finalBusyness = "Waiting";
+
+float co2Value = 0.0f;
+bool co2Available = false;
+
+const float CO2_BUSY_THRESHOLD = 800.0f;
+const float CO2_MID_BUSY_THRESHOLD = 400.0f;
+
 //default number of output channels
 static const char channels = 1;
 
 //default PCM output frequency or sample rate
-static const int frequency = 16000; //24000; 32000; 41200;
+static const int frequency = EI_CLASSIFIER_FREQUENCY;
 
 //Buffer to read samples into, each sample is 16-bits
-short sampleBuffer[256]; //[512]
+short sampleBuffer[1024]; //[512]
 
 //Number of audio samples read
 volatile int samplesRead;
@@ -62,20 +106,17 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
-// climate sensor variable
-Bme68x bme;  
-
-const char* ssid      = "phone";
-const char* password  = "lelelele";
+const char* ssid      = "iPhone";
+const char* password  = "password";
 
 // MQTT Broker Configuration
-const char* mqttServer      = "io.adafruit.com"; 
-const int mqttPort          = 1883;
-const char* mqttUsername    = "group1SLS";
-const char* mqttKey         = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
-
+const char* mqttServer   = "io.adafruit.com"; 
+const int mqttPort       = 1883;
+const char* mqttUsername = "group1SLS";
+const char* mqttKey = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4";
+const char* busynessFeedPath = "group1SLS/feeds/busyness";
 String dataFeedPath = "group1SLS/feeds/data";
-String mqttClientId;
+const char* locationFeedPath = "group1SLS/feeds/localisation";
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -84,10 +125,14 @@ String sensorData;                     //variable to hold sensor data for postin
 String tiltData;
 
 float  temp, sound;
+String co2Eqv;
+Bsec2 envSensor;
+bool bsecReady = false;
 unsigned short rgbc[4];
 bool objectAccessed;
 
-int ZoneNumber = 1; //Going to be found using localisation code
+String SensorNumber = "1"; //Change this to random int generation then .c_str()
+int ZoneNumber = 0; // No confirmed zone until BLE localisation succeeds
 
 unsigned long int lastPush = millis();
 int pushInterval = 4000;
@@ -96,6 +141,13 @@ int tiltPushInterval = 2000;
 unsigned long int lastRefill = millis();
 int refillCooldown= 2000;
 
+
+// Prevent continuous retry loops from interrupting BLE scanning.
+const unsigned long WIFI_RETRY_MS = 10000;
+const unsigned long MQTT_RETRY_MS = 5000;
+
+unsigned long lastWiFiAttempt = 0;
+unsigned long lastMQTTAttempt = 0;
 
 //initialize gyroscope values
 float gyroRateX = 0.0;
@@ -119,6 +171,40 @@ SparkFun_LSM6DSV16X myLSM;  //creates inertial sensor object
 // Structs for X,Y,Z data
 sfe_lsm_data_t accelData;
 sfe_lsm_data_t gyroData;
+// UUIDs of  six iBeacons  in B076
+const char* beaconUUIDs[6] = {
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A1",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A2",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A3",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A4",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A5",
+    "E2C56DB5-DFFB-48D2-B060-D0F5A71096A6"
+};
+
+// Average RSSI fingerprints collected during calibration.
+// Rows = Zones 1–3; columns = six beacons
+const float zoneFingerprints[3][6] = {
+    {-70.67f, -67.58f, -79.37f, -80.28f, -77.86f, -68.05f},
+    {-75.24f, -68.34f, -72.92f, -75.41f, -70.44f, -73.31f},
+    {-77.41f, -74.93f, -64.92f, -68.77f, -68.46f, -77.58f}
+};
+
+const unsigned long SAMPLE_WINDOW_MS = 10000;
+const unsigned long LOCATION_PUBLISH_MS = 15000;
+const int REQUIRED_CONSECUTIVE = 2;
+
+// accumulate RSSI readings from each of the beacons
+long rssiSum[6] = {0};
+int sampleCount[6] = {0};
+
+unsigned long windowStart = 0;
+unsigned long lastLocationPublish = 0;
+unsigned long lastCompleteScan = 0;
+
+// Require two consecutive matching predictions before changing zones
+int candidateZone = 0;
+int consecutiveCount = 0;
+bool locationNeedsPublish = false;
 
 //declare the functions implemented in program
 void structureData();
@@ -132,7 +218,7 @@ void calibrateGyro();
 void display3DGyroValues();
 void setupWifi();
 void reconnectMQTT();
-void sendClimateData();
+void sendDataToServer();
 void sendTiltData(String);
 float getAccAngleX();
 void readIMU();
@@ -140,6 +226,144 @@ void computeTiltAndGyro();
 void redButtonPressed();
 void blackButtonPressed();
 void setDataFeed(String feed);
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec);
+void checkBsecStatus(Bsec2 bsec);
+void updateLocalisation();
+void publishLocalisation();
+int classifyZone(const float currentRSSI[6]);
+void advertisementCallback(BLEAdvertisement* adv);
+// Edge Impulse functions
+void initialiseBusyness();
+void processBusyness();
+void classifyFinalBusyness();
+static int microphoneAudioSignalGetData(size_t offset, size_t length, float *out_ptr);
+
+void advertisementCallback(BLEAdvertisement* adv) {
+    if (!adv->isIBeacon()) return;
+
+    String uuid = adv->getIBeaconUUID()->getUuidString();
+
+    for (int i = 0; i < 6; i++) {
+        if (uuid.equalsIgnoreCase(beaconUUIDs[i])) {
+            rssiSum[i] += adv->getRssi();
+            sampleCount[i]++;
+            break;
+        }
+    }
+}
+
+// Compare the current six-beacon fingerprint against the calibrated reference fingerprints using Manhattan distance.
+int classifyZone(const float currentRSSI[6]) {
+    float smallestDistance = 1000000.0f;
+    int predictedZone = 0;
+
+    for (int zone = 0; zone < 3; zone++) {
+        float distance = 0;
+
+        for (int beacon = 0; beacon < 6; beacon++) {
+            distance += fabsf(
+                currentRSSI[beacon] - zoneFingerprints[zone][beacon]
+            );
+        }
+
+        if (distance < smallestDistance) {
+            smallestDistance = distance;
+            predictedZone = zone + 1;
+        }
+    }
+
+    return predictedZone;
+}
+
+// Average each beacon's readings before classifying the zone.
+void updateLocalisation() {
+    if (millis() - windowStart < SAMPLE_WINDOW_MS) return;
+
+    windowStart = millis();
+
+    float currentRSSI[6];
+    bool complete = true;
+
+    Serial.print("RSSI CSV");
+
+    for (int i = 0; i < 6; i++) {
+        Serial.print(",");
+
+        if (sampleCount[i] > 0) {
+            currentRSSI[i] = (float)rssiSum[i] / sampleCount[i];
+            Serial.print(currentRSSI[i], 1);
+        } else {
+            currentRSSI[i] = 0;
+            complete = false;
+            Serial.print("NA");
+        }
+
+        rssiSum[i] = 0;
+        sampleCount[i] = 0;
+    }
+
+    Serial.println();
+
+    // Skip incomplete fingerprints instead of treating missing beacon readings as valid RSSI values.
+    if (!complete) {
+        candidateZone = 0;
+        consecutiveCount = 0;
+        Serial.println("Localisation skipped: missing beacon readings");
+        return;
+    }
+
+    lastCompleteScan = millis();
+
+    int predicted = classifyZone(currentRSSI);
+
+    Serial.print("Predicted zone: ");
+    Serial.println(predicted);
+
+    // Confirm a zone only after two matching predictions.
+    if (predicted == candidateZone) {
+        consecutiveCount++;
+    } else {
+        candidateZone = predicted;
+        consecutiveCount = 1;
+    }
+
+    if (consecutiveCount >= REQUIRED_CONSECUTIVE &&
+        predicted != ZoneNumber) {
+
+        ZoneNumber = predicted;
+        locationNeedsPublish = true;
+
+        Serial.print("Confirmed zone: ");
+        Serial.println(ZoneNumber);
+    }
+}
+
+// Uses the existing MQTT client and a separate localisation feed.
+void publishLocalisation() {
+    if (ZoneNumber == 0 || !client.connected()) return;
+
+    if (lastCompleteScan == 0 ||
+        millis() - lastCompleteScan > 30000) {
+        return;
+    }
+
+    if (!locationNeedsPublish &&
+        millis() - lastLocationPublish < LOCATION_PUBLISH_MS) {
+        return;
+    }
+
+    String payload = String(ZoneNumber);
+
+    if (client.publish(locationFeedPath, payload.c_str())) {
+        lastLocationPublish = millis();
+        locationNeedsPublish = false;
+
+        Serial.print("Localisation published: ");
+        Serial.println(payload);
+    } else {
+        Serial.println("Localisation MQTT publish failed");
+    }
+}
 
 void setup() {
     Serial.begin(115200);
@@ -169,6 +393,7 @@ void setup() {
     mqttClientId.replace(":", "");
     mqttClientId = "studio2-" + mqttClientId;
     initialiseSensors();
+    initialiseBusyness();
 
     client.setServer(mqttServer, mqttPort);
     
@@ -177,9 +402,20 @@ void setup() {
     getSoundSample();
     readLightMeasurements();
     delay(2000);
+
+    BTstack.setup();
+    BTstack.setBLEAdvertisementCallback(advertisementCallback);
+    BTstack.bleStartScanning();
+
+    windowStart = millis();
+
+    Serial.println("BLE localisation scanning started");
 }
 
 void loop() {
+    BTstack.loop();
+    updateLocalisation();
+    
     resetDisplay(0);
     String mode = pressedRed ? "Sensor" : "Cup";
     display.println("Current mode: " + mode);
@@ -203,11 +439,17 @@ void loop() {
         getSoundSample();
         readLightMeasurements();
 
+        processBusyness();
+        classifyFinalBusyness();
+      
         structureData();
 
         display3DGyroValues();
         display.display();
-        sendClimateData();
+      
+        sendDataToServer();
+      
+        publishLocalisation();
     } else {
         computeTiltAndGyro();
         sendTiltData(tiltData);
@@ -233,30 +475,25 @@ void initialiseSensors() {
     }
     PDM.setGain(1);
 
-    // temperature
-    bme.begin(0x76, Wire);
-
-    if (bme.checkStatus()) {
-    if (bme.checkStatus() == BME68X_ERROR) {
-        Serial.println("Sensor error: " + bme.statusString());
-        return;
+    // Let BSEC configure and read the BME68x so its CO2-equivalent output is available.
+    Serial.println("Initializing BME68x/BSEC...");
+    if (envSensor.begin(BME68X_I2C_ADDR_LOW, Wire)) {
+        bsecSensor sensorList[] = {
+            BSEC_OUTPUT_RAW_TEMPERATURE,
+            BSEC_OUTPUT_CO2_EQUIVALENT
+        };
+        if (envSensor.updateSubscription(sensorList, ARRAY_LEN(sensorList), BSEC_SAMPLE_RATE_ULP)) {
+            envSensor.attachCallback(newDataCallback);
+            bsecReady = true;
+            Serial.println("BME68x/BSEC initialized.");
+        } else {
+            Serial.println("BSEC output subscription failed.");
+            checkBsecStatus(envSensor);
+        }
+    } else {
+        Serial.println("BME68x/BSEC initialization failed.");
+        checkBsecStatus(envSensor);
     }
-    else if (bme.checkStatus() == BME68X_WARNING) {
-        Serial.println("Sensor Warning: " + bme.statusString());
-    }
-    }
-
-    //sets the default configuration for temperature, pressure and humidity
-    bme.setTPH();
-
-    //sets sensor heater temperature in degree Celsius 
-    uint16_t tempProf[10] = { 100, 200, 320 };
-    //sets heating duration in milliseconds 
-    uint16_t durProf[10] = { 150, 150, 150 };
-
-    bme.setSeqSleep(BME68X_ODR_250_MS);
-    bme.setHeaterProf(tempProf, durProf, 3);
-    bme.setOpMode(BME68X_SEQUENTIAL_MODE);
 
     // gyroscope
         if (!myLSM.begin()) //starts inertial measurement sensor
@@ -358,21 +595,220 @@ void calibrateGyro()
 }
 
 void readClimateValues() {
-  bme68xData data;
-  uint8_t nFieldsLeft = 0;
+  if (bsecReady && !envSensor.run()) {
+    checkBsecStatus(envSensor);
+    bsecReady = false;
+  }
 
-  if (bme.fetchData()) {
-    do {
-      nFieldsLeft = bme.getData(data);
+  display.setCursor(0,0);
+  if (prev_temp) {
+    display.print("Temperature: ");
+    display.print(String(prev_temp));
+    display.println(F("'C"));
+  } else {
+    display.println("Temperature: No data!");
+  }
+}
 
-      if (data.status == NEW_GAS_MEAS) {
-        temp = data.temperature - 4.49;
-        prev_temp = data.temperature-4.49;
-      }
+void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec){
+    if (!outputs.nOutputs){
+        return;
+    }
+    
+    Serial.println("BSEC outputs:\n\tTime stamp = " + String((int) (outputs.output[0].time_stamp / INT64_C(1000000))));
+    for (uint8_t i = 0; i < outputs.nOutputs; i++){
+        const bsecData output  = outputs.output[i];
+        switch (output.sensor_id) {
+            case BSEC_OUTPUT_RAW_TEMPERATURE:
+                temp = output.signal - 4.49f;
+                prev_temp = temp;
+                Serial.println("\tTemperature = " + String(temp));
+                break;
+            case BSEC_OUTPUT_CO2_EQUIVALENT:
+                co2Value = output.signal;
+                co2Available = true;
+                co2Eqv = String(co2Value, 1);
+                Serial.println("\tCO2 Equivalent = " + co2Eqv);
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+
+void classifyFinalBusyness()
+{
+    String newClassification = "Waiting";
+
+    if (busynessLabel == "busy")
+    {
+        newClassification = "Busy";
+    }
+    else if (busynessLabel == "mid busy")
+    {
+        if (co2Available && co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy";
+        else newClassification = "Moderately busy";
+    }
+    else if (busynessLabel == "not busy")
+    {
+        if (co2Available)
+        {
+            if (co2Value >= CO2_BUSY_THRESHOLD) newClassification = "Busy but quiet";
+            else if (co2Value >= CO2_MID_BUSY_THRESHOLD) newClassification = "Moderately busy but quiet";
+            else newClassification = "Not busy";
+        }
+    }
+    else newClassification = "Not busy";
+
+
+    if (newClassification != finalBusyness)
+    {
+        finalBusyness = newClassification;
+
+        Serial.println("Sound prediction: " + busynessLabel);
+        Serial.println("CO2 equivalent: " +
+                       (co2Available ? String(co2Value, 1) : "Not available"));
+        Serial.println("Final busyness: " + finalBusyness);
+    }
+}
+
+// Initialise Edge Impulse inference
+void initialiseBusyness() {
+    Serial.println("Initialising Edge Impulse...");
+
+    run_classifier_init();
+
+    inference.buffers[0] = (int16_t *)malloc(
+        EI_CLASSIFIER_SLICE_SIZE * sizeof(int16_t)
+    );
+
+    if (inference.buffers[0] == nullptr) {
+        Serial.println("Failed to allocate first audio buffer!");
+        return;
     }
 
-    while (nFieldsLeft);
-  }
+    inference.buffers[1] = (int16_t *)malloc(
+        EI_CLASSIFIER_SLICE_SIZE * sizeof(int16_t)
+    );
+
+    if (inference.buffers[1] == nullptr) {
+        Serial.println("Failed to allocate second audio buffer!");
+        free(inference.buffers[0]);
+        inference.buffers[0] = nullptr;
+        return;
+    }
+
+    inference.buf_select = 0;
+    inference.buf_count = 0;
+    inference.buf_ready = 0;
+    inference.n_samples = EI_CLASSIFIER_SLICE_SIZE;
+
+    record_ready = true;
+
+    Serial.println("Edge Impulse initialised successfully.");
+    Serial.print("Model sample frequency: ");
+    Serial.println(EI_CLASSIFIER_FREQUENCY);
+    Serial.print("Audio slice size: ");
+    Serial.println(EI_CLASSIFIER_SLICE_SIZE);
+}
+// Read audio data from the completed Edge Impulse buffer
+static int microphoneAudioSignalGetData(
+    size_t offset,
+    size_t length,
+    float *out_ptr
+) {
+    numpy::int16_to_float(
+        &inference.buffers[inference.buf_select ^ 1][offset],
+        out_ptr,
+        length
+    );
+
+    return 0;
+}
+
+// Process a completed audio slice
+void processBusyness() {
+
+    // Wait until a complete audio slice is ready
+    if (inference.buf_ready == 0) {
+        return;
+    }
+
+    signal_t signal;
+
+    signal.total_length = EI_CLASSIFIER_SLICE_SIZE;
+    signal.get_data = &microphoneAudioSignalGetData;
+
+    ei_impulse_result_t result = {0};
+
+    EI_IMPULSE_ERROR res = run_classifier_continuous(
+        &signal,
+        &result,
+        debug_nn
+    );
+
+    if (res != EI_IMPULSE_OK) {
+        Serial.print("Edge Impulse error: ");
+        Serial.println(res);
+    }
+    else {
+
+        // Only update the published prediction after a full model window
+        if (++print_results >= EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW) {
+
+            float highestConfidence = 0.0f;
+            String highestLabel = "Unknown";
+
+            Serial.println("Busyness predictions:");
+
+            for (size_t i = 0; i < EI_CLASSIFIER_LABEL_COUNT; i++) {
+
+                float confidence = result.classification[i].value;
+
+                Serial.print(result.classification[i].label);
+                Serial.print(": ");
+                Serial.println(confidence * 100.0f);
+
+                if (confidence > highestConfidence) {
+                    highestConfidence = confidence;
+                    highestLabel = result.classification[i].label;
+                }
+            }
+
+            busynessLabel = highestLabel;
+            busynessConfidence = highestConfidence;
+
+            Serial.print("Detected activity: ");
+            Serial.println(busynessLabel);
+
+            Serial.print("Confidence: ");
+            Serial.println(busynessConfidence * 100.0f);
+
+            print_results = 0;
+        }
+    }
+
+    // Allow the next audio slice to be collected
+    noInterrupts();
+    inference.buf_ready = 0;
+    interrupts();
+}
+
+// Print BSEC and BME68x errors without stopping the other sensor readings.
+void checkBsecStatus(Bsec2 bsec){
+    if (bsec.status < BSEC_OK){
+        Serial.println("BSEC error code : " + String(bsec.status));
+    }
+    else if (bsec.status > BSEC_OK){
+        Serial.println("BSEC warning code : " + String(bsec.status));
+    }
+    if (bsec.sensor.status < BME68X_OK){
+        Serial.println("BME68X error code : " + String(bsec.sensor.status));
+    }
+    else if (bsec.sensor.status > BME68X_OK){
+        Serial.println("BME68X warning code : " + String(bsec.sensor.status));
+    }
 }
 
 void readLightMeasurements() {
@@ -392,13 +828,45 @@ void readLightMeasurements() {
 //NOTE: This callback is executed as part of an ISR.
 //Therefore using `Serial` to print messages inside this function isn't supported.
 void onPDMdata() {
-    // Query the number of available bytes
     int bytesAvailable = PDM.available();
 
-    // Read into the sample buffer
-    PDM.read(sampleBuffer, bytesAvailable);
-    // 16-bit, 2 bytes per sample
-    samplesRead = bytesAvailable / 2;
+    if (bytesAvailable <= 0) {
+        return;
+    }
+
+    if (bytesAvailable > sizeof(sampleBuffer)) {
+        bytesAvailable = sizeof(sampleBuffer);
+    }
+
+    int bytesRead = PDM.read(
+        (char *)&sampleBuffer[0],
+        bytesAvailable
+    );
+
+    if (bytesRead <= 0) {
+        return;
+    }
+
+    // Keep the original RMS sound measurement
+    samplesRead = bytesRead / sizeof(int16_t);
+
+    // Also collect audio for Edge Impulse
+    if (record_ready && inference.buf_ready == 0) {
+        for (int i = 0; i < samplesRead; i++) {
+
+            inference.buffers[inference.buf_select][inference.buf_count++] =
+                sampleBuffer[i];
+
+            if (inference.buf_count >= inference.n_samples) {
+
+                inference.buf_select ^= 1;
+                inference.buf_count = 0;
+                inference.buf_ready = 1;
+
+                break;
+            }
+        }
+    }
 }
 
 void getSoundSample() {
@@ -443,60 +911,41 @@ void setupWifi() {
     display.setCursor(0,0);
     display.println("Connecting to WiFi...");
     display.display();
+
     Serial.println();
     Serial.print("Connecting to ");
     Serial.println(ssid);
 
-    WiFi.disconnect();
-    WiFi.end();
-    delay(2000);
-
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
-    double timeoutStart = millis();
+    lastWiFiAttempt = millis();
 
-    while (WiFi.status() != WL_CONNECTED) {
-        if (millis() - timeoutStart < 20000) {
-            delay(500);
-            Serial.print(".");
-        } else {
-            WiFi.disconnect();
-            WiFi.end();
-            Serial.println("\nConnection timeout, retrying in 3 seconds.");
-            delay(3000);
-            WiFi.mode(WIFI_STA);
-            WiFi.begin(ssid, password);
-            timeoutStart = millis();
-        }
-    }
-
-    while (WiFi.localIP().toString() == "0.0.0.0") {
-        delay(500);
-        Serial.print(".");
-    }
-
-    Serial.println("");
-    Serial.println("WiFi connected!");
-    Serial.print("IP address: ");
-    Serial.println(WiFi.localIP());
+    Serial.println("WiFi connection initiated.");
 }
 
+
 void reconnectMQTT() {
-    while (!client.connected()) {
-        Serial.print("MQTT disconnected, state=");
+    // Only attempt MQTT when Wi-Fi is available.
+    if (WiFi.status() != WL_CONNECTED) return;
+    if (client.connected()) return;
+
+    // Retry every five seconds instead  of blocking BLE scanning.
+    if (millis() - lastMQTTAttempt < MQTT_RETRY_MS) return;
+
+    lastMQTTAttempt = millis();
+
+    Serial.print("Attempting MQTT connection...");
+
+    if (client.connect(mqttClientId.c_str(), mqttUsername, mqttKey)) {
+        Serial.println("Connected to Adafruit");
+
+        // Refresh localisation after reconnecting.
+        locationNeedsPublish = true;
+    } else {
+        Serial.print("Failed, rc=");
         Serial.print(client.state());
-        Serial.print(", WiFi status=");
-        Serial.println(WiFi.status());
-        Serial.print("Attempting MQTT connection...");
-        if (client.connect(mqttClientId.c_str(), mqttUsername, mqttKey)) {
-            Serial.println("Connected to Adafruit");
-        } else {
-            Serial.print("Failed, rc=");
-            Serial.print(client.state());
-            Serial.println(" trying again in 5 seconds");
-            delay(5000);
-        }
+        Serial.println(" trying again in 5 seconds");
     }
 }
 
@@ -508,6 +957,18 @@ void sendDataToServer() {
         String payload = String(sensorData);
         payload.trim();
         client.publish(dataFeedPath.c_str(), payload.c_str());
+        if (finalBusyness != "Waiting") {
+            String busynessPayload = "{";
+            busynessPayload += "\"busyness\":\"" + finalBusyness + "\",";
+            busynessPayload += "\"confidence\":" + String(busynessConfidence, 3);
+            busynessPayload += "}";
+
+            if (client.publish(busynessFeedPath, busynessPayload.c_str())) {
+                Serial.println("Final busyness published: " + finalBusyness);
+            } else {
+                Serial.println("Busyness publishing failed.");
+            }
+        }
         lastPush = millis();
     }
 }
