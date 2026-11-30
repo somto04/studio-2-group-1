@@ -90,18 +90,17 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         sendLEDSToDB(message);
     }
     
-    if (topic == dataFeedPath) {
+    if (topic == String("group1SLS/feeds/data")) {
         Serial.println("4");
-
-        if (message.indexOf("?") == -1) {
-            Serial.println("5");
-
-            setDataFeed("tilt");
-            processTiltData(message);
-            return;
-        }
         setDataFeed("data");
         sendToDB(message);
+        return;
+    }
+    if (topic == String("group1SLS/feeds/tilt")) {
+        Serial.println("5");
+
+        setDataFeed("tilt");
+        processTiltData(message);
         return;
     }
 }
