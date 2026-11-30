@@ -45,6 +45,18 @@
 #define NEW_GAS_MEAS (BME68X_GASM_VALID_MSK | BME68X_HEAT_STAB_MSK | BME68X_NEW_DATA_MSK)
 #define pin28 28
 
+// LED control for C4 a)
+// reading; tune these thresholds for the sensor enclosure and room.
+const unsigned short AMBIENT_LIGHT_ON_THRESHOLD = 1000;
+const float SOUND_ON_THRESHOLD = 100.0f;
+const float TILT_ON_ANGLE_DEGREES = 25.0f;
+const int LED_MIN_BRIGHTNESS = 20;
+const int LED_MAX_BRIGHTNESS = 255;
+// Temporary test bypass for C.4 a) leds stuff, make sure this is on true for actual use in the lab when the devices have a zone, however if testing with no zone initialised
+// then just set it to false ty :D
+const bool LED_REQUIRE_LOCALIZED_ZONE = true;
+const int CONTROLLED_ZONE_COUNT = 3;
+const int controlledZones[CONTROLLED_ZONE_COUNT] = {1, 2, 3};
 #define RED_BUTTON 12
 #define BLACK_BUTTON 13
 
@@ -547,8 +559,26 @@ void display3DGyroValues()
     gyroY = gyroData.yData - gOffY;
     gyroZ = gyroData.zData - gOffZ;
 
-    // if there is a substantial different not just a bump
+    // A substantial gyro change is treated as motion for the led stuff
     if (abs(gyroX - prevGyroX) > 300 || abs(gyroY - prevGyroY) > 300 || abs(gyroZ - prevGyroZ) > 300) objectAccessed = true;
+    ledMotionDetected = objectAccessed;
+
+    // Use gravity direction from the accelerometer as a stable tilt angle.
+    sfe_lsm_data_t accelData;
+    if (myLSM.getAccel(&accelData)) { // Continue only if the accelerometer returned a reading.
+      const float radiansToDegrees = 57.2957795f; // Convert radians to degrees 
+      rollDegrees = atan2f(accelData.yData, accelData.zData) * radiansToDegrees; // Calculate roll from the Y and Z acceleration, then convert it to degrees.
+      const float absoluteTilt = fabsf(rollDegrees); // Use the tilt magnitude so either direction counts.
+      if (absoluteTilt >= TILT_ON_ANGLE_DEGREES) { // Check whether the tilt reached the activation angle (we should tune this in lab if needed)
+        tiltLedEnabled = true; // Mark tilt as requesting the LED on.
+      } else { // when tilt is below activation angle
+        tiltLedEnabled = false; // Clear the tilt request so tilt alone will not turn the LED on.
+      } // Finish choosing whether tilt requests the LED on.
+      tiltBrightness = constrain( // Calculate tilt brightness and clamp it to the permitted range.
+          (absoluteTilt - TILT_ON_ANGLE_DEGREES) / (90.0f - TILT_ON_ANGLE_DEGREES), // Scale the angle above the threshold into a 0-to-1 value, reaching 1 at 90 degrees.
+          0.0f, 
+          1.0f); // Set the mmin and max allowed brightness scale
+    } // Finish processing this accelerometer reading.
 
     prevGyroX = gyroX;
     prevGyroY = gyroY;
