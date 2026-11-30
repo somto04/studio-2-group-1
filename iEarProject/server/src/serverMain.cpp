@@ -1,12 +1,12 @@
 #include <Arduino.h>
 #include "WiFi.h"
-#include <WebServer.h>      
-#include <WiFiClient.h>   
+#include <WebServer.h>
+#include <WiFiClient.h>
 #include "LEAmDNS.h"
-#include <W5100lwIP.h>   
+#include <W5100lwIP.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <lwip/dhcp.h> 
+#include <lwip/dhcp.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 
@@ -18,13 +18,15 @@ const char* mqttBroker  = "io.adafruit.com";
 const int mqttPort      = 1883;
 const char* ioUsername  = "group1SLS";
 const char* ioKey       = "aio_kxpe75cERGyGBHt5LT6M3JBp1Pa4"; 
-const char* dataFeedPath = "group1SLS/feeds/data";
+String dataFeedPath = "group1SLS/feeds/data";
 const char* busynessFeedPath = "group1SLS/feeds/busyness";
 const char* localisationFeedPath = "group1SLS/feeds/localisation";
 
 //Supabase stuff
 const char* supabaseHost = "lgsrmipsgbjodfvnjjup.supabase.co";
 const char* supabaseKey = "sb_publishable_qKWpOgT1zZpM7g4y0BvEWw_U2LMEkAt";
+
+float prevVolume = 100.0;
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -34,11 +36,14 @@ void mqttCallback(char*, byte*, unsigned int);
 void setupWifi();
 void reconnectMQTT();
 void sendToDB(String);
+void processTiltData(String);
+void sendTiltDataToDB(String, String);
+void setDataFeed(String);
 void sendBusynessToDB(String);
 void sendLocalisationToDB(String);
 
 void setup(){
-    Serial.begin(115200); // Serial port for debugging purposes
+    Serial.begin(115200);
 
     setupWifi();
 
@@ -54,10 +59,7 @@ void loop(){
     delay(10);
 }
 
-// Functions from here...
-
-void mqttCallback(char *topic, byte *payload, unsigned int length)
-{
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
     String message = "";
 
     for (unsigned int i = 0; i < length; i++)
@@ -65,28 +67,23 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
         message += (char)payload[i];
     }
 
-    if (strcmp(topic, localisationFeedPath) == 0)
-    {
+    if (strcmp(topic, localisationFeedPath) == 0 {
         Serial.print("Localisation zone received: ");
         Serial.println(message);
 
         sendLocalisationToDB(message);
         return;
-    }
-
-    if (strcmp(topic, dataFeedPath) == 0)
-    {
-        Serial.print("Sensor data received: ");
-        Serial.println(message);
-        sendToDB(message);
-    }
-
-    if (strcmp(topic, busynessFeedPath) == 0)
-    {
+    } else if (strcmp(topic, busynessFeedPath) == 0) {
         Serial.print("Busyness data received: ");
         Serial.println(message);
         sendBusynessToDB(message);
-    }
+    } else if (message.indexOf("?") == -1) {
+        setDataFeed("tilt");
+        processTiltData(message);
+    } else {
+        setDataFeed("data");
+        sendToDB(message);
+    }//WARNING: THE ABOVE MIGHT CAUSE ISSUES
 }
 
 void setupWifi()
@@ -146,10 +143,11 @@ void reconnectMQTT() {
         if (client.connect(serverID, ioUsername, ioKey)) {
             Serial.println("Connected.");
 
-            client.subscribe(dataFeedPath);
+            client.subscribe("group1SLS/feeds/data");
+            client.subscribe("group1SLS/feeds/tilt");
             client.subscribe(busynessFeedPath);
             client.subscribe(localisationFeedPath);
-            Serial.println("Subscribed to all three Adafruit IO feeds.");
+            Serial.println("Subscribed to all four Adafruit IO feeds.");
         } else {
           Serial.print("Failed, rc=");
           Serial.print(client.state());
@@ -160,8 +158,12 @@ void reconnectMQTT() {
     }
 }
 
-void sendToDB(String message)
-{
+void sendToDB(String message) {
+    WiFiClientSecure secureClient;
+    secureClient.stop();
+    secureClient.setInsecure();
+    secureClient.setBufferSizes(2048, 1024);
+
     JsonDocument doc;
     String zone;
 
@@ -312,7 +314,7 @@ void sendToDB(String message)
         Serial.println("Could not initialise ClimateData request.");
         return;
     }
-
+  
     https.addHeader("Authorization",
                     "Bearer " + String(supabaseKey));
     https.addHeader("apikey", String(supabaseKey));
@@ -333,7 +335,86 @@ void sendToDB(String message)
 
     https.end();
 }
+}
 
+void processTiltData(String tiltData) {
+    if (tiltData == "-1") {
+        prevVolume = 100.0;
+        return;
+    }
+
+    const double pi = std::acos(-1.0);
+
+    float data = tiltData.toFloat();
+    float fixedData = abs(data - 90);
+
+    float angleDeg = fixedData;
+    float angleRad = angleDeg * (pi/180);
+    int height = 15;                //inner cup height in cm
+    int radius = 2.75;              //inner cup radius in cm
+    float vol = 100.0;
+
+    float criticalAngle = (atan(height/(2*radius)));
+
+    if (angleDeg < 36.03) {
+        vol = 100.0;
+    } else if (angleDeg > 90) {
+        vol = 0.0;
+    } else if (0 <= angleRad && angleRad <= criticalAngle) {
+        vol = (15/13)*(100*(1-((radius*tan(angleRad))/height)));
+    } else if (criticalAngle < angleRad && angleRad < 90*(180/pi)) {
+        float u = 1 - (height/(radius*tan(angleRad)));
+        vol = (15/13)*((100/(pi*(1-u))) * ((((2+u*u)/3)*sqrt(1-u*u))-(u*acos(u))));
+    }
+
+    String volumePercentage = String(vol);
+
+    if (vol < prevVolume) {
+        sendTiltDataToDB(String(fixedData), volumePercentage);
+        prevVolume = vol;
+    } else {
+        sendTiltDataToDB(String(fixedData), String(prevVolume));
+    }
+}
+
+void sendTiltDataToDB(String tiltAngle, String fluidLevel) {
+    WiFiClientSecure secureClient;
+    secureClient.stop();
+    secureClient.setInsecure();
+    secureClient.setBufferSizes(2048, 1024);
+
+    JsonDocument doc;
+    doc["tiltAngle"] = tiltAngle;
+    doc["fluidLevel"] = fluidLevel;
+    String json_payload;
+    serializeJson(doc, json_payload);
+
+    HTTPClient https;
+    String url = "https://" + String(supabaseHost) + "/rest/v1/tiltData";
+    
+    if (https.begin(secureClient, url)) {
+        https.addHeader("Authorization", "Bearer " + String(supabaseKey));
+        https.addHeader("apikey", String(supabaseKey));
+        https.addHeader("Content-Type", "application/json");
+        https.addHeader("Connection", "close");
+        int respCode = https.POST(json_payload);
+
+        if (respCode > 0) {
+            Serial.print("HTTP Code: ");
+            Serial.println(respCode);
+            Serial.println("Supabase body: " + https.getString());
+        } else {
+            Serial.println(https.errorToString(respCode).c_str());
+        }
+        https.end();
+    } else {
+        Serial.println("HTTPS initialization structure failed");
+    }
+}
+
+void setDataFeed(String feed) {
+    dataFeedPath = "group1SLS/feeds/" + feed;
+}
 void sendBusynessToDB(String message)
 {
     // Parse the incoming MQTT JSON.
