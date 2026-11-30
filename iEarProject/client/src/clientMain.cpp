@@ -106,8 +106,8 @@ BH1745NUC bh1745nuc = BH1745NUC();
 
 double prev_temp = 0;
 
-const char* ssid      = "iPhone";
-const char* password  = "password";
+const char* ssid      = "phone";
+const char* password  = "lelelele";
 
 // MQTT Broker Configuration
 const char* mqttServer   = "io.adafruit.com"; 
@@ -145,8 +145,6 @@ int refillCooldown= 2000;
 // Prevent continuous retry loops from interrupting BLE scanning.
 const unsigned long WIFI_RETRY_MS = 10000;
 const unsigned long MQTT_RETRY_MS = 5000;
-
-unsigned long lastWiFiAttempt = 0;
 unsigned long lastMQTTAttempt = 0;
 
 //initialize gyroscope values
@@ -599,15 +597,6 @@ void readClimateValues() {
     checkBsecStatus(envSensor);
     bsecReady = false;
   }
-
-  display.setCursor(0,0);
-  if (prev_temp) {
-    display.print("Temperature: ");
-    display.print(String(prev_temp));
-    display.println(F("'C"));
-  } else {
-    display.println("Temperature: No data!");
-  }
 }
 
 void newDataCallback(const bme68xData data, const bsecOutputs outputs, const Bsec2 bsec){
@@ -915,10 +904,46 @@ void setupWifi() {
     Serial.print("Connecting to ");
     Serial.println(ssid);
 
+    float wifiTimeout = millis();
+
+    WiFi.disconnect();
+    WiFi.end();
+    delay(2000);
+
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, password);
 
-    lastWiFiAttempt = millis();
+    while (WiFi.status() != WL_CONNECTED)
+    {
+        delay(500);
+        Serial.print(".");
+        if (millis() - wifiTimeout > 20000) {
+            WiFi.disconnect();
+            WiFi.end();
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(ssid, password);
+            delay(2000);
+            wifiTimeout = millis();
+        }
+    }
+
+    while (WiFi.localIP().toString() == "0.0.0.0")
+    {
+        delay(500);
+        Serial.print(".");
+    }
+
+    IPAddress localIP = WiFi.localIP();
+    IPAddress gateway = WiFi.gatewayIP();
+    IPAddress subnet = WiFi.subnetMask();
+    IPAddress dnsServer(8, 8, 8, 8);
+    WiFi.config(localIP, gateway, subnet, dnsServer);
+    delay(2000);
+
+    Serial.println("");
+    Serial.println("WiFi connected.");
+    Serial.print("Local IP: ");
+    Serial.println(WiFi.localIP());
 
     Serial.println("WiFi connection initiated.");
 }

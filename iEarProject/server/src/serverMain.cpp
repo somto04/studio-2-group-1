@@ -10,8 +10,8 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 
-const char* ssid = "iPhone";
-const char* password = "password";
+const char* ssid = "phone";
+const char* password = "lelelele";
 
 //Adafruit stuff
 const char* mqttBroker  = "io.adafruit.com";
@@ -93,6 +93,8 @@ void setupWifi()
     Serial.print("Connecting to ");
     Serial.println(ssid);
 
+    float wifiTimeout = millis();
+
     WiFi.disconnect();
     WiFi.end();
     delay(2000);
@@ -104,6 +106,14 @@ void setupWifi()
     {
         delay(500);
         Serial.print(".");
+        if (millis() - wifiTimeout > 20000) {
+            WiFi.disconnect();
+            WiFi.end();
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(ssid, password);
+            delay(2000);
+            wifiTimeout = millis();
+        }
     }
 
     while (WiFi.localIP().toString() == "0.0.0.0")
@@ -118,16 +128,6 @@ void setupWifi()
     IPAddress dnsServer(8, 8, 8, 8);
     WiFi.config(localIP, gateway, subnet, dnsServer);
     delay(2000);
-
-    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-
-    time_t now = time(nullptr);
-    while (now < 60000)
-    {
-        delay(500);
-        Serial.print(".");
-        now = time(nullptr);
-    }
 
     Serial.println("");
     Serial.println("WiFi connected.");
