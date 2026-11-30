@@ -79,6 +79,8 @@ const marks = timeRanges.map((range, value) => ({
   label: range.label,
 }));
 
+const MAX_CHART_POINTS = 20;
+
 function createTimeLabel(t) {
   const hour = new Date(t).getHours();
   return `${String(hour).padStart(2, '0')}:00`;
@@ -87,6 +89,34 @@ function createTimeLabel(t) {
 function withinSelectedMinutes(t, selectedMinutes) {
   const minutesAgo = Math.floor((Date.now() - new Date(t).getTime()) / 60000);
   return minutesAgo <= selectedMinutes;
+}
+
+function limitChartPoints(readings) {
+  if (readings.length <= MAX_CHART_POINTS) return readings;
+
+  const bucketSize = readings.length / MAX_CHART_POINTS;
+  return Array.from({ length: MAX_CHART_POINTS }, (_, index) => {
+    const start = Math.floor(index * bucketSize);
+    const end = Math.floor((index + 1) * bucketSize);
+    const bucket = readings.slice(start, end);
+    const averages = ['temperature', 'noise', 'light'].reduce((result, key) => {
+      const values = bucket
+        .map((reading) => Number(reading[key]))
+        .filter(Number.isFinite);
+      result[key] = values.length
+        ? values.reduce((sum, value) => sum + value, 0) / values.length
+        : null;
+      return result;
+    }, {});
+
+    return {
+      ...averages,
+      time: new Date(
+        bucket.reduce((sum, reading) => sum + new Date(reading.time).getTime(), 0) /
+          bucket.length
+      ).toISOString(),
+    };
+  });
 }
 
 function Sensors() {
@@ -224,9 +254,9 @@ const latestReadingsByZone = readingsByZone.map((zoneReadings) =>
     : latestReadingsByZone[selectedZone - 1];
 
   const data = (zoneReadings) => {
-    const filtered = zoneReadings.filter((reading) =>
+    const filtered = limitChartPoints(zoneReadings.filter((reading) =>
       withinSelectedMinutes(reading.time, selectedMinutes)
-    );
+    ));
 
   return {
     labels: filtered.map((reading) => createTimeLabel(reading.time)),
